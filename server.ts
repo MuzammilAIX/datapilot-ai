@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'path';
 import fs from 'fs';
+import { spawn, spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import {
@@ -9,6 +10,7 @@ import {
   buildUnsupportedResult,
   executeAnalysisPlan,
   type AnalysisPlan,
+  type DeterministicExecutionResult,
 } from './src/lib/analysisEngine.ts';
 import { isSqlConfigured } from './src/db/index.ts';
 import {
@@ -56,6 +58,125 @@ import type { AgentStepTrace, ColumnInfo, DataRow } from './src/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const PY_ANALYTICS_SCRIPT = path.resolve(__dirname, 'backend', 'py_analytics.py');
+
+function detectPythonRuntime(): { available: boolean; version: string | null } {
+  if (!fs.existsSync(PY_ANALYTICS_SCRIPT)) {
+    return { available: false, version: null };
+  }
+  try {
+    const check = spawnSync('python3', ['--version'], {
+      encoding: 'utf8',
+      shell: false,
+      timeout: 2000,
+    });
+    if (check.status !== 0) {
+      return { available: false, version: null };
+    }
+    const raw = (check.stdout || check.stderr || '').trim();
+    const match = raw.match(/Python\s+([0-9]+(?:\.[0-9]+)*)/i);
+    return { available: true, version: match?.[1] ?? '3' };
+  } catch {
+    return { available: false, version: null };
+  }
+}
+
+const PYTHON_RUNTIME = detectPythonRuntime();
+
+async function executeAnalysisPlanViaPython(
+  rows: DataRow[],
+  columns: ColumnInfo[],
+  plan: AnalysisPlan,
+): Promise<{
+  execution: DeterministicExecutionResult;
+  engine: 'python' | 'typescript';
+  pythonVersion: string | null;
+}> {
+  if (!PYTHON_RUNTIME.available) {
+    return {
+      execution: executeAnalysisPlan(rows, columns, plan),
+      engine: 'typescript',
+      pythonVersion: null,
+    };
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finishFallback = (reason: string) => {
+      if (settled) return;
+      settled = true;
+      console.warn(`Python analytics fallback to TypeScript: ${reason}`);
+      resolve({
+        execution: executeAnalysisPlan(rows, columns, plan),
+        engine: 'typescript',
+        pythonVersion: PYTHON_RUNTIME.version,
+      });
+    };
+
+    try {
+      const child = spawn('python3', [PY_ANALYTICS_SCRIPT], {
+        shell: false,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+
+      const stdoutChunks: Buffer[] = [];
+      const stderrChunks: Buffer[] = [];
+
+      const timer = setTimeout(() => {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // ignore kill error
+        }
+        finishFallback('execution timed out');
+      }, 8000);
+
+      child.stdout.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
+      child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
+
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        finishFallback(err.message);
+      });
+
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (settled) return;
+        const stderrText = Buffer.concat(stderrChunks).toString('utf8').trim();
+        if (code !== 0) {
+          finishFallback(stderrText || `exit code ${code}`);
+          return;
+        }
+        try {
+          const parsed = JSON.parse(
+            Buffer.concat(stdoutChunks).toString('utf8'),
+          ) as DeterministicExecutionResult;
+          if (!parsed?.result || !parsed?.verification || !parsed?.computedContext) {
+            finishFallback('incomplete JSON payload from Python engine');
+            return;
+          }
+          settled = true;
+          resolve({
+            execution: parsed,
+            engine: 'python',
+            pythonVersion: PYTHON_RUNTIME.version,
+          });
+        } catch (parseErr) {
+          finishFallback(
+            parseErr instanceof Error ? parseErr.message : 'invalid JSON output',
+          );
+        }
+      });
+
+      child.stdin.on('error', () => {
+        // handled via child error/close
+      });
+      child.stdin.end(JSON.stringify({ action: 'analyze', rows, columns, plan }));
+    } catch (err) {
+      finishFallback(err instanceof Error ? err.message : 'spawn failed');
+    }
+  });
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = resolveGeminiModel(process.env.GEMINI_MODEL, DEFAULT_GEMINI_MODEL);
@@ -351,9 +472,13 @@ app.get('/api/health', (_req: Request, res: Response) => {
     httpStatus: 200,
     geminiConfigured,
     openaiConfigured,
+    pythonConfigured: PYTHON_RUNTIME.available,
+    pythonVersion: PYTHON_RUNTIME.version,
     model: MODEL_NAME,
     models: GEMINI_MODELS,
-    runtime: 'Express + Gemini & OpenAI Server API',
+    runtime: PYTHON_RUNTIME.available
+      ? `Express + Python ${PYTHON_RUNTIME.version ?? '3'} Analytics + Gemini & OpenAI API`
+      : 'Express + Gemini & OpenAI Server API',
     version: '2.0.0',
     timestamp: new Date().toISOString(),
   });
@@ -1157,11 +1282,19 @@ app.post('/api/analyze', aiRateLimiter, async (req: Request, res: Response) => {
       }),
     });
 
-    // Step B: Run deterministic executor & verifier when rows are supplied
+    // Step B: Run deterministic Python 3 executor & verifier when rows are supplied
     if (rows.length > 0 && columns.length > 0) {
       const execStart = Date.now();
-      const execution = executeAnalysisPlan(rows, columns, plan);
+      const { execution, engine, pythonVersion } = await executeAnalysisPlanViaPython(
+        rows,
+        columns,
+        plan,
+      );
       const execMs = Math.max(1, Date.now() - execStart);
+      const engineLabel =
+        engine === 'python'
+          ? `Python ${pythonVersion ?? '3'} (backend/py_analytics.py)`
+          : 'TypeScript fallback engine';
 
       if (execution.verification.status === 'Unsupported') {
         trace.push({
@@ -1169,7 +1302,7 @@ app.post('/api/analyze', aiRateLimiter, async (req: Request, res: Response) => {
           status: 'blocked',
           durationMs: execMs,
           summary: execution.verification.notes || execution.result.summary,
-          output: `columnsChecked=[${execution.verification.columnsChecked.join(', ')}]`,
+          output: `${engineLabel} · columnsChecked=[${execution.verification.columnsChecked.join(', ')}]`,
         });
         trace.push({
           step: 'Verifier',
@@ -1193,7 +1326,7 @@ app.post('/api/analyze', aiRateLimiter, async (req: Request, res: Response) => {
         step: 'Analysis Tool',
         status: 'completed',
         durationMs: execMs,
-        summary: `Executed ${execution.verification.operation} across ${execution.verification.rowsEvaluated.toLocaleString()} rows with zero arbitrary code execution.`,
+        summary: `Executed ${execution.verification.operation} across ${execution.verification.rowsEvaluated.toLocaleString()} rows in ${engineLabel} with zero arbitrary code execution.`,
         output: execution.result.kpis.map((k) => `${k.label}: ${k.value}`).join(' | '),
       });
 
