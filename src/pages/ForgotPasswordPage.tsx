@@ -1,73 +1,126 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
-  Clock,
   Eye,
   EyeOff,
-  KeyRound,
   Lock,
   Mail,
-  Send,
-  ShieldCheck,
+  RefreshCw,
 } from 'lucide-react';
 import { AuthLayout } from '../components/AuthLayout';
-import { Badge, Button, Input } from '../components/ui';
+import { Button, Input } from '../components/ui';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { apiFetch } from '../lib/apiClient';
 
 type ResetStep = 'email' | 'code' | 'new-password' | 'done';
 
-function formatCountdown(totalSec: number): string {
-  const safe = Math.max(0, totalSec);
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+const OTP_LENGTH = 6;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function maskEmailFallback(raw: string): string {
+  const clean = raw.trim().toLowerCase();
+  const [local, domain] = clean.split('@');
+  if (!local || !domain) return '***';
+  if (local.length <= 2) return `${local[0]}*@${domain}`;
+  return `${local[0]}${'*'.repeat(Math.min(local.length - 2, 4))}${local[local.length - 1]}@${domain}`;
+}
+
+interface PasswordRequirement {
+  id: string;
+  label: string;
+  met: boolean;
+}
+
+function evaluatePassword(pw: string): {
+  requirements: PasswordRequirement[];
+  score: number;
+  label: string;
+  allMet: boolean;
+} {
+  const requirements: PasswordRequirement[] = [
+    { id: 'length', label: 'At least 8 characters', met: pw.length >= 8 },
+    { id: 'upper', label: 'One uppercase letter (A-Z)', met: /[A-Z]/.test(pw) },
+    { id: 'lower', label: 'One lowercase letter (a-z)', met: /[a-z]/.test(pw) },
+    { id: 'digit', label: 'One number (0-9)', met: /\d/.test(pw) },
+    { id: 'special', label: 'One special character (!@#$%)', met: /[^A-Za-z0-9]/.test(pw) },
+  ];
+  const score = requirements.filter((r) => r.met).length;
+  const label =
+    pw.length === 0
+      ? ''
+      : score <= 2
+        ? 'Weak'
+        : score === 3
+          ? 'Fair'
+          : score === 4
+            ? 'Good'
+            : 'Strong';
+  return { requirements, score, label, allMet: score === requirements.length };
 }
 
 export function ForgotPasswordPage() {
   const { authPrefillIdentifier, setAuthPrefillIdentifier, setRoute, showToast } = useWorkspace();
 
   const [step, setStep] = useState<ResetStep>('email');
-  const [email, setEmail] = useState(authPrefillIdentifier.includes('@') ? authPrefillIdentifier : '');
-  const [code, setCode] = useState('');
+  const [email, setEmail] = useState(
+    authPrefillIdentifier.includes('@') ? authPrefillIdentifier : '',
+  );
+  const [maskedEmail, setMaskedEmail] = useState('');
+  const [otpDigits, setOtpDigits] = useState<string[]>(() => Array(OTP_LENGTH).fill(''));
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPwd, setShowNewPwd] = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
 
-  const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState<number>(120);
-  const [deliveryInfo, setDeliveryInfo] = useState<{
-    delivery: 'email' | 'preview';
-    previewCode?: string;
-  } | null>(null);
+  const [codeRequested, setCodeRequested] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const verifyingRef = useRef(false);
+
+  // Guard Step 2 behind a confirmed backend response and Step 3 behind a backend-issued resetToken.
+  const activeStep: ResetStep =
+    step === 'new-password' && !resetToken
+      ? 'email'
+      : step === 'code' && !codeRequested
+        ? 'email'
+        : step;
 
   useEffect(() => {
-    if (step !== 'code' || !expiresAtMs) return;
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
-      setSecondsLeft(remaining);
-    };
-    tick();
-    const timer = window.setInterval(tick, 500);
-    return () => window.clearInterval(timer);
-  }, [step, expiresAtMs]);
+    if (activeStep === 'code') {
+      window.setTimeout(() => otpInputRefs.current[0]?.focus(), 50);
+    }
+  }, [activeStep]);
 
-  const handleRequestCode = async (e?: React.FormEvent) => {
+  const passwordMeta = useMemo(() => evaluatePassword(newPassword), [newPassword]);
+  const otpValue = otpDigits.join('');
+
+  const handleRequestCode = async (e?: React.FormEvent, isResend = false) => {
     if (e) e.preventDefault();
     setError(null);
+    setDeliveryError(null);
+    setNotice(null);
+
     const trimmed = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
-      setError('Please enter your registered email address.');
+    if (!EMAIL_RE.test(trimmed)) {
+      setError('Please enter a valid email address.');
       return;
     }
 
-    setLoading(true);
+    if (isResend) {
+      setResending(true);
+    } else {
+      setLoading(true);
+    }
+
     try {
       const res = await apiFetch(
         '/api/auth/forgot-password',
@@ -77,12 +130,15 @@ export function ForgotPasswordPage() {
         },
         false,
       );
+
       let data: {
         ok?: boolean;
-        delivery?: 'email' | 'preview';
+        message?: string;
+        maskedEmail?: string;
         expiresInSeconds?: number;
+        resendCooldownSeconds?: number;
         expiresAt?: string;
-        previewCode?: string;
+        retryAfterSeconds?: number;
         error?: string;
       } = {};
       try {
@@ -92,55 +148,137 @@ export function ForgotPasswordPage() {
       }
 
       if (!res.ok || !data.ok) {
-        setError(data.error || 'Could not send reset code. Please verify your email.');
+        const message =
+          data.error ||
+          'We could not send the verification email right now. Please try again later.';
+        if (isResend) {
+          setDeliveryError(message);
+        } else {
+          setDeliveryError(message);
+          setCodeRequested(false);
+        }
         return;
       }
 
-      const targetExpiry = data.expiresAt
-        ? Date.parse(data.expiresAt)
-        : Date.now() + (data.expiresInSeconds ?? 120) * 1000;
       setEmail(trimmed);
-      setCode('');
-      setExpiresAtMs(Number.isFinite(targetExpiry) ? targetExpiry : Date.now() + 120_000);
-      setSecondsLeft(120);
-      setDeliveryInfo({
-        delivery: data.delivery === 'email' ? 'email' : 'preview',
-        previewCode: data.previewCode,
-      });
+      setMaskedEmail(data.maskedEmail || maskEmailFallback(trimmed));
+      setOtpDigits(Array(OTP_LENGTH).fill(''));
+      setResetToken('');
+      setCodeRequested(true);
       setStep('code');
-      showToast(
-        data.delivery === 'email'
-          ? 'Verification code sent to your email (valid for 2 minutes).'
-          : '2-minute verification code generated.',
+      setNotice(
+        isResend
+          ? 'If an account exists for that email address, a new 6-digit verification code has been sent. Any previous code is no longer valid.'
+          : data.message ||
+              'If an account exists for that email address, a 6-digit verification code has been sent.',
       );
+      showToast('Verification code requested.');
+      window.setTimeout(() => otpInputRefs.current[0]?.focus(), 60);
     } catch {
-      setError('Network error while sending reset code. Please try again.');
+      const msg = 'Unable to reach the server. Please check your connection and try again.';
+      if (isResend) {
+        setDeliveryError(msg);
+      } else {
+        setDeliveryError(msg);
+        setCodeRequested(false);
+      }
     } finally {
       setLoading(false);
+      setResending(false);
     }
+  };
+
+  const handleOtpDigitChange = (index: number, rawValue: string) => {
+    setError(null);
+    const digitsOnly = rawValue.replace(/\D/g, '');
+    if (!digitsOnly) {
+      setOtpDigits((prev) => {
+        const next = [...prev];
+        next[index] = '';
+        return next;
+      });
+      return;
+    }
+
+    if (digitsOnly.length > 1) {
+      const sliced = digitsOnly.slice(0, OTP_LENGTH);
+      setOtpDigits((prev) => {
+        const next = [...prev];
+        for (let i = 0; i < OTP_LENGTH; i += 1) {
+          next[i] = sliced[i] ?? (i < index ? prev[i] : '');
+        }
+        return next;
+      });
+      const focusIdx = Math.min(sliced.length, OTP_LENGTH - 1);
+      otpInputRefs.current[focusIdx]?.focus();
+      return;
+    }
+
+    setOtpDigits((prev) => {
+      const next = [...prev];
+      next[index] = digitsOnly;
+      return next;
+    });
+    if (index < OTP_LENGTH - 1) {
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace') {
+      if (!otpDigits[index] && index > 0) {
+        e.preventDefault();
+        setOtpDigits((prev) => {
+          const next = [...prev];
+          next[index - 1] = '';
+          return next;
+        });
+        otpInputRefs.current[index - 1]?.focus();
+      }
+      return;
+    }
+    if (e.key === 'ArrowLeft' && index > 0) {
+      e.preventDefault();
+      otpInputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
+      e.preventDefault();
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, OTP_LENGTH);
+    if (!pasted) return;
+    e.preventDefault();
+    setError(null);
+    const next = Array(OTP_LENGTH).fill('');
+    for (let i = 0; i < pasted.length; i += 1) {
+      next[i] = pasted[i];
+    }
+    setOtpDigits(next);
+    const focusIdx = Math.min(pasted.length, OTP_LENGTH - 1);
+    otpInputRefs.current[focusIdx]?.focus();
   };
 
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (verifyingRef.current) return;
     setError(null);
+    setNotice(null);
 
-    if (secondsLeft <= 0) {
-      setError('The 2-minute verification window has expired. Please request a new code.');
-      return;
-    }
-    const cleanCode = code.replace(/\s+/g, '');
-    if (!/^\d{6}$/.test(cleanCode)) {
-      setError('Enter the 6-digit verification code sent to your email.');
+    if (!/^\d{6}$/.test(otpValue)) {
+      setError('Please enter all 6 digits of your verification code.');
       return;
     }
 
+    verifyingRef.current = true;
     setLoading(true);
     try {
       const res = await apiFetch(
         '/api/auth/verify-reset-code',
         {
           method: 'POST',
-          body: JSON.stringify({ email, code: cleanCode }),
+          body: JSON.stringify({ email, code: otpValue }),
         },
         false,
       );
@@ -151,16 +289,18 @@ export function ForgotPasswordPage() {
         data = {};
       }
       if (!res.ok || !data.ok || !data.resetToken) {
-        setError(data.error || 'Verification failed. Please check the code and try again.');
+        setError(data.error || 'Verification failed. Please check your code and try again.');
         return;
       }
 
       setResetToken(data.resetToken);
+      setOtpDigits(Array(OTP_LENGTH).fill(''));
       setStep('new-password');
-      showToast('Code verified. Set your new password below.');
+      showToast('Code verified. Create your new password.');
     } catch {
-      setError('Network error while verifying code. Please try again.');
+      setError('Unable to reach the server. Please check your connection and try again.');
     } finally {
+      verifyingRef.current = false;
       setLoading(false);
     }
   };
@@ -169,12 +309,22 @@ export function ForgotPasswordPage() {
     e.preventDefault();
     setError(null);
 
-    if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters long.');
+    if (!resetToken) {
+      setStep('email');
+      setError('Your password reset session is no longer valid. Please restart.');
+      return;
+    }
+    if (!passwordMeta.allMet) {
+      const missing = passwordMeta.requirements.find((r) => !r.met);
+      setError(
+        missing
+          ? `Password requirement missing: ${missing.label}.`
+          : 'Choose a stronger password.',
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('New password and Confirm Password do not match.');
+      setError('New password and confirm password do not match.');
       return;
     }
 
@@ -193,65 +343,115 @@ export function ForgotPasswordPage() {
         },
         false,
       );
-      let data: { ok?: boolean; error?: string } = {};
+      let data: { ok?: boolean; message?: string; error?: string } = {};
       try {
         data = (await res.json()) as typeof data;
       } catch {
         data = {};
       }
       if (!res.ok || !data.ok) {
-        setError(data.error || 'Could not update password. Please restart reset.');
+        setError(data.error || 'Could not update your password. Please request a new code.');
         return;
       }
 
       setAuthPrefillIdentifier(email);
+      setResetToken('');
+      setNewPassword('');
+      setConfirmPassword('');
       setStep('done');
-      showToast('Password reset successful!');
+      showToast('Password updated successfully.');
     } catch {
-      setError('Network error while updating password. Please try again.');
+      setError('Unable to reach the server. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const stepIndex = step === 'email' ? 1 : step === 'code' ? 2 : 3;
+  const stepIndex = activeStep === 'email' ? 1 : activeStep === 'code' ? 2 : 3;
+
+  const headingCopy =
+    activeStep === 'email'
+      ? {
+          title: 'Reset your password',
+          subtitle:
+            "Enter your registered email address. We'll send you a verification code to securely reset your password.",
+        }
+      : activeStep === 'code'
+        ? {
+            title: 'Verify your email',
+            subtitle: 'Enter the six-digit code sent to your email address.',
+          }
+        : activeStep === 'new-password'
+          ? {
+              title: 'Create a new password',
+              subtitle: 'Choose a strong password to protect your DataPilot AI account.',
+            }
+          : {
+              title: 'Password updated successfully',
+              subtitle:
+                'Your password has been changed. You can now sign in with your new password.',
+            };
+
+  const strengthBarColor =
+    passwordMeta.score <= 2
+      ? 'bg-error'
+      : passwordMeta.score === 3
+        ? 'bg-warning'
+        : passwordMeta.score === 4
+          ? 'bg-indigo'
+          : 'bg-success';
+
+  const strengthTextColor =
+    passwordMeta.score <= 2
+      ? 'text-on-error-container'
+      : passwordMeta.score === 3
+        ? 'text-on-warning-container'
+        : passwordMeta.score === 4
+          ? 'text-on-primary-container'
+          : 'text-on-success-container';
 
   return (
-    <AuthLayout
-      title="Reset your password"
-      subtitle="Verify your email with a 6-digit code within 2 minutes to set a new password."
-    >
-      {/* 3-step Progress Indicator */}
-      <div className="grid grid-cols-3 gap-2" aria-label="Password reset steps">
+    <AuthLayout title={headingCopy.title} subtitle={headingCopy.subtitle}>
+      {/* 3-Step Progress Indicator */}
+      <ol className="grid grid-cols-3 gap-2" aria-label="Password reset progress">
         {[
           { num: 1, label: 'Email' },
-          { num: 2, label: '2-Min Code' },
-          { num: 3, label: 'New Password' },
-        ].map((s) => {
-          const active = stepIndex === s.num;
-          const completed = stepIndex > s.num || step === 'done';
+          { num: 2, label: 'Verify' },
+          { num: 3, label: 'Password' },
+        ].map((item) => {
+          const isActive = activeStep !== 'done' && stepIndex === item.num;
+          const isDone = activeStep === 'done' || stepIndex > item.num;
           return (
-            <div
-              key={s.num}
-              className={`px-2.5 py-2 rounded-lg border text-center text-label-sm transition-colors ${
-                completed
-                  ? 'bg-success-container text-on-success-container border-success/40'
-                  : active
-                    ? 'bg-primary-container text-on-primary-container border-indigo/50'
-                    : 'bg-surface-secondary text-on-surface-muted border-border'
+            <li
+              key={item.num}
+              className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg border text-label-sm transition-colors ${
+                isDone
+                  ? 'bg-success-container border-success/30 text-on-success-container'
+                  : isActive
+                    ? 'bg-primary-container border-indigo/40 text-on-primary-container'
+                    : 'bg-surface-secondary border-border text-on-surface-muted'
               }`}
             >
-              {s.num}. {s.label}
-            </div>
+              {isDone ? (
+                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <span className="tabular-nums">{item.num}.</span>
+              )}
+              <span className="truncate">{item.label}</span>
+            </li>
           );
         })}
-      </div>
+      </ol>
 
-      {/* Step 1: Enter Registered Email */}
-      {step === 'email' && (
-        <form onSubmit={(e) => void handleRequestCode(e)} className="flex flex-col gap-4" noValidate>
+      {/* Step 1: Enter Email */}
+      {activeStep === 'email' && (
+        <form
+          onSubmit={(e) => void handleRequestCode(e, false)}
+          className="flex flex-col gap-4"
+          noValidate
+        >
           <label className="flex flex-col gap-1.5">
-            <span className="text-label-md text-on-surface">Registered Email Address</span>
+            <span className="text-label-md text-on-surface">Email address</span>
             <div className="relative">
               <Mail
                 className="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -260,16 +460,41 @@ export function ForgotPasswordPage() {
               <Input
                 type="email"
                 required
+                autoFocus
                 autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder="you@company.com"
                 className="pl-9"
               />
             </div>
           </label>
 
-          {error && (
+          {deliveryError && (
+            <div
+              role="alert"
+              className="flex flex-col gap-2 px-3 py-2.5 rounded-lg bg-error-container text-on-error-container border border-error/30 text-label-md"
+            >
+              <div className="inline-flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{deliveryError}</span>
+              </div>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleRequestCode(undefined, false)}
+                className="self-start inline-flex items-center gap-1.5 text-label-sm font-medium underline hover:opacity-80 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                Retry sending code
+              </button>
+            </div>
+          )}
+
+          {error && !deliveryError && (
             <div
               role="alert"
               className="inline-flex items-start gap-2 px-3 py-2.5 rounded-lg bg-error-container text-on-error-container border border-error/30 text-label-md"
@@ -280,65 +505,87 @@ export function ForgotPasswordPage() {
           )}
 
           <Button type="submit" variant="primary" loading={loading} className="w-full">
-            {!loading && <Send className="w-4 h-4 shrink-0" aria-hidden="true" />}
-            {loading ? 'Sending reset code...' : 'Send Reset Code'}
+            {loading ? 'Sending verification code...' : 'Send verification code'}
           </Button>
         </form>
       )}
 
-      {/* Step 2: Enter 6-Digit Code Within 2 Minutes */}
-      {step === 'code' && (
-        <form onSubmit={(e) => void handleVerifyCode(e)} className="flex flex-col gap-4" noValidate>
-          <div className="rounded-lg bg-surface-secondary border border-border p-3.5 flex items-center justify-between gap-2">
+      {/* Step 2: Verify 6-Digit Email Code */}
+      {activeStep === 'code' && (
+        <form
+          onSubmit={(e) => void handleVerifyCode(e)}
+          className="flex flex-col gap-4"
+          noValidate
+        >
+          <div className="rounded-lg bg-surface-secondary border border-border p-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-label-sm text-on-surface-muted">Code sent to</div>
-              <div className="font-mono text-mono-md text-on-surface truncate">{email}</div>
+              <div className="text-label-sm text-on-surface-muted">Destination</div>
+              <div className="text-label-md font-mono text-on-surface truncate mt-0.5">
+                {maskedEmail || maskEmailFallback(email)}
+              </div>
             </div>
-            <Badge
-              tone={secondsLeft === 0 ? 'error' : secondsLeft <= 30 ? 'warning' : 'secondary'}
-            >
-              <Clock className="w-3 h-3" aria-hidden="true" />
-              <span className="tabular-nums">
-                {secondsLeft === 0 ? 'Expired' : formatCountdown(secondsLeft)}
-              </span>
-            </Badge>
+            <div className="inline-flex items-center px-2.5 py-1 rounded-lg border bg-primary-container border-indigo/30 text-on-primary-container text-label-sm shrink-0">
+              Single-use
+            </div>
           </div>
 
-          {deliveryInfo?.delivery === 'preview' && deliveryInfo.previewCode && (
-            <div className="rounded-lg border border-indigo/40 bg-primary-container/50 p-3.5 text-label-md text-on-primary-container flex flex-col gap-1">
-              <div className="font-semibold">Preview Email Inbox (SMTP secrets not configured)</div>
-              <p className="text-label-sm text-on-surface-muted">
-                Enter this 6-digit verification code within 2 minutes (configure{' '}
-                <span className="font-mono text-on-surface">SMTP_HOST</span>,{' '}
-                <span className="font-mono text-on-surface">SMTP_USER</span>, and{' '}
-                <span className="font-mono text-on-surface">SMTP_PASS</span> in Settings &gt; Secrets
-                for live email delivery):
-              </p>
-              <div className="font-mono text-headline-md tracking-[0.25em] text-on-surface mt-1">
-                {deliveryInfo.previewCode}
-              </div>
+          {notice && !error && (
+            <div className="px-3 py-2.5 rounded-lg bg-surface-secondary border border-border text-label-sm text-on-surface-muted leading-relaxed">
+              {notice}
             </div>
           )}
 
-          <label className="flex flex-col gap-1.5">
-            <span className="text-label-md text-on-surface">Enter 6-Digit Verification Code</span>
-            <div className="relative">
-              <KeyRound
-                className="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <Input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="123456"
-                className="pl-9 font-mono tracking-[0.2em]"
-              />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="otp-digit-0" className="text-label-md text-on-surface">
+              6-digit verification code
+            </label>
+            <div className="grid grid-cols-6 gap-2">
+              {otpDigits.map((digit, index) => (
+                <input
+                  key={index}
+                  id={`otp-digit-${index}`}
+                  ref={(el) => {
+                    otpInputRefs.current[index] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                  maxLength={OTP_LENGTH}
+                  value={digit}
+                  aria-label={`Verification digit ${index + 1}`}
+                  onChange={(e) => handleOtpDigitChange(index, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                  onPaste={handleOtpPaste}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="w-full min-w-0 h-12 rounded-lg bg-surface-secondary border border-border text-center font-mono text-lg font-semibold text-on-surface focus:outline-none focus:border-indigo focus:ring-1 focus:ring-indigo transition"
+                />
+              ))}
             </div>
-          </label>
+            <p className="text-label-sm text-on-surface-muted">
+              Paste the full 6-digit code or type each digit. No expiration limit — stays valid until used or replaced.
+            </p>
+          </div>
+
+          {deliveryError && (
+            <div
+              role="alert"
+              className="flex flex-col gap-2 px-3 py-2.5 rounded-lg bg-error-container text-on-error-container border border-error/30 text-label-md"
+            >
+              <div className="inline-flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{deliveryError}</span>
+              </div>
+              <button
+                type="button"
+                disabled={resending}
+                onClick={() => void handleRequestCode(undefined, true)}
+                className="self-start inline-flex items-center gap-1.5 text-label-sm font-medium underline hover:opacity-80 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                {resending ? 'Sending...' : 'Retry sending code'}
+              </button>
+            </div>
+          )}
 
           {error && (
             <div
@@ -354,46 +601,51 @@ export function ForgotPasswordPage() {
             type="submit"
             variant="primary"
             loading={loading}
-            disabled={secondsLeft <= 0}
+            disabled={!codeRequested || otpValue.length !== OTP_LENGTH}
             className="w-full"
           >
-            {!loading && <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />}
-            {secondsLeft <= 0 ? 'Code Expired — Request New Code' : 'Verify Code'}
+            {loading ? 'Verifying code...' : 'Verify Code'}
           </Button>
 
-          <div className="flex items-center justify-between text-label-md">
+          <div className="flex items-center justify-between gap-3 text-label-md">
             <button
               type="button"
               onClick={() => {
                 setError(null);
+                setNotice(null);
+                setCodeRequested(false);
                 setStep('email');
               }}
-              className="text-on-surface-muted hover:text-on-surface cursor-pointer"
+              className="text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
             >
               Change email
             </button>
+
             <button
               type="button"
-              disabled={loading}
-              onClick={() => void handleRequestCode()}
-              className="text-on-primary-container font-medium hover:underline cursor-pointer disabled:opacity-60"
+              disabled={resending}
+              onClick={() => void handleRequestCode(undefined, true)}
+              className="inline-flex items-center gap-1.5 font-medium text-on-primary-container hover:underline disabled:text-on-surface-muted disabled:no-underline disabled:cursor-not-allowed cursor-pointer"
             >
-              Resend code
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{resending ? 'Sending...' : 'Resend Code'}</span>
             </button>
           </div>
         </form>
       )}
 
       {/* Step 3: Set New Password */}
-      {step === 'new-password' && (
-        <form onSubmit={(e) => void handleResetPassword(e)} className="flex flex-col gap-4" noValidate>
-          <div className="rounded-lg bg-success-container/60 border border-success/40 px-3.5 py-2.5 text-label-md text-on-success-container flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Code verified for {email}. Set your new password below.</span>
-          </div>
-
+      {activeStep === 'new-password' && (
+        <form
+          onSubmit={(e) => void handleResetPassword(e)}
+          className="flex flex-col gap-4"
+          noValidate
+        >
           <label className="flex flex-col gap-1.5">
-            <span className="text-label-md text-on-surface">New Password</span>
+            <span className="text-label-md text-on-surface">New password</span>
             <div className="relative">
               <Lock
                 className="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -402,10 +654,14 @@ export function ForgotPasswordPage() {
               <Input
                 type={showNewPwd ? 'text' : 'password'}
                 required
+                autoFocus
                 autoComplete="new-password"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 8 characters"
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="Create a strong password"
                 className="pl-9 pr-10"
               />
               <button
@@ -419,8 +675,61 @@ export function ForgotPasswordPage() {
             </div>
           </label>
 
+          {/* Strength Indicator */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-label-sm">
+              <span className="text-on-surface-muted">Password strength</span>
+              {passwordMeta.label && (
+                <span className={`font-medium ${strengthTextColor}`}>{passwordMeta.label}</span>
+              )}
+            </div>
+            <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
+              {[1, 2, 3, 4, 5].map((bar) => (
+                <div
+                  key={bar}
+                  className={`h-1.5 rounded-full transition-colors ${
+                    newPassword.length > 0 && passwordMeta.score >= bar
+                      ? strengthBarColor
+                      : 'bg-surface-secondary'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Requirements Checklist */}
+          <ul className="rounded-lg bg-surface-secondary border border-border p-3 grid grid-cols-1 gap-1.5">
+            {passwordMeta.requirements.map((req) => (
+              <li
+                key={req.id}
+                className={`flex items-center gap-2 text-label-sm transition-colors ${
+                  req.met ? 'text-on-success-container' : 'text-on-surface-muted'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded-full flex items-center justify-center border shrink-0 ${
+                    req.met
+                      ? 'bg-success-container border-success/40 text-on-success-container'
+                      : 'border-border text-transparent'
+                  }`}
+                >
+                  <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                </span>
+                <span>{req.label}</span>
+              </li>
+            ))}
+          </ul>
+
           <label className="flex flex-col gap-1.5">
-            <span className="text-label-md text-on-surface">Confirm New Password</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-label-md text-on-surface">Confirm password</span>
+              {confirmPassword.length > 0 && newPassword === confirmPassword && (
+                <span className="inline-flex items-center gap-1 text-label-sm text-on-success-container">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Matches
+                </span>
+              )}
+            </div>
             <div className="relative">
               <Lock
                 className="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -431,7 +740,10 @@ export function ForgotPasswordPage() {
                 required
                 autoComplete="new-password"
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder="Re-enter your new password"
                 className="pl-9 pr-10"
               />
@@ -457,41 +769,41 @@ export function ForgotPasswordPage() {
           )}
 
           <Button type="submit" variant="primary" loading={loading} className="w-full">
-            {loading ? 'Updating password...' : 'Set New Password'}
+            {loading ? 'Updating password...' : 'Update Password'}
           </Button>
         </form>
       )}
 
-      {/* Done State */}
-      {step === 'done' && (
+      {/* Done Screen */}
+      {activeStep === 'done' && (
         <div className="flex flex-col gap-4">
-          <div className="rounded-lg bg-success-container border border-success/40 p-4 text-body-md text-on-success-container flex items-start gap-2.5">
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
-            <div>
-              <div className="font-semibold">Password updated</div>
-              <p className="text-label-md mt-0.5">
-                Your password has been changed for <span className="font-mono">{email}</span>. You can
-                now sign in with your new password.
-              </p>
-            </div>
+          <div className="rounded-lg bg-success-container border border-success/30 text-on-success-container p-3.5 flex items-start gap-2.5 text-label-md">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              All previous sessions have been signed out for security. Sign in with your new
+              password to access DataPilot AI.
+            </span>
           </div>
 
           <Button variant="primary" onClick={() => setRoute('signin')} className="w-full">
-            Go to Sign In
+            Back to Sign In
           </Button>
         </div>
       )}
 
-      <div className="pt-3 border-t border-border text-center text-body-md text-on-surface-muted">
-        Remembered your password?{' '}
-        <button
-          type="button"
-          onClick={() => setRoute('signin')}
-          className="text-on-primary-container font-medium hover:underline cursor-pointer"
-        >
-          Back to Sign In
-        </button>
-      </div>
+      {/* Footer Link */}
+      {activeStep !== 'done' && (
+        <div className="pt-3 border-t border-border text-center text-body-md text-on-surface-muted">
+          Remembered your password?{' '}
+          <button
+            type="button"
+            onClick={() => setRoute('signin')}
+            className="text-on-primary-container font-medium hover:underline cursor-pointer"
+          >
+            Back to Sign In
+          </button>
+        </div>
+      )}
     </AuthLayout>
   );
 }

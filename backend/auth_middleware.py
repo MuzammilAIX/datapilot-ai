@@ -31,6 +31,8 @@ def authenticate_bearer_header(auth_header: Optional[str]) -> Dict[str, Any]:
             "name": custom_session.get("displayName"),
             "username": custom_session.get("username"),
             "phone": custom_session.get("phone"),
+            "pwdVer": custom_session.get("pwdVer"),
+            "authType": "custom",
         }
 
     try:

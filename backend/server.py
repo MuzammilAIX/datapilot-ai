@@ -49,16 +49,27 @@ from analysis_engine import (  # noqa: E402
     execute_analysis_plan,
 )
 from auth_crypto import (  # noqa: E402
+    OTP_TTL_SECONDS,
+    RESEND_COOLDOWN_SECONDS,
+    RESET_TOKEN_TTL_SECONDS,
+    compute_password_version,
     generate_reset_token,
     generate_six_digit_code,
     hash_password,
     hash_reset_secret,
+    mask_email,
     sign_session_token,
     timing_safe_hex_equal,
+    validate_password_strength,
     verify_password,
 )
 from auth_middleware import AuthError, authenticate_bearer_header  # noqa: E402
-from email_service import send_password_reset_code_email  # noqa: E402
+from email_service import (  # noqa: E402
+    EmailDeliveryError,
+    is_email_delivery_configured,
+    log_smtp_startup_status,
+    send_password_reset_code_email,
+)
 from pg_driver import is_sql_configured  # noqa: E402
 from repository import (  # noqa: E402
     clear_history_for_user,
@@ -69,12 +80,15 @@ from repository import (  # noqa: E402
     delete_history_item_for_user,
     delete_report_for_user,
     find_user_by_email,
+    find_user_by_uid,
     find_user_by_username,
     find_user_by_username_or_email,
     get_latest_active_reset_code_record,
+    get_latest_reset_code_created_at,
     get_or_create_user,
     get_preferences_for_user,
     increment_reset_code_attempt,
+    invalidate_reset_code_record,
     list_datasets_for_user,
     list_history_for_user,
     list_reports_for_user,
@@ -95,6 +109,247 @@ PHONE_RE = re.compile(r"^[+]?[\d\s().-]{7,20}$")
 
 _RATE_LOCK = threading.Lock()
 _RATE_BUCKETS: Dict[str, List[float]] = {}
+
+_RESET_COOLDOWN_LOCK = threading.Lock()
+_RESET_COOLDOWN_MAP: Dict[str, datetime] = {}
+
+
+def check_reset_cooldown_remaining(last_sent_at: Optional[datetime], now_utc: Optional[datetime] = None) -> int:
+    if RESEND_COOLDOWN_SECONDS <= 0 or not last_sent_at:
+        return 0
+    now = now_utc or datetime.now(timezone.utc)
+    sent_utc = last_sent_at if last_sent_at.tzinfo else last_sent_at.replace(tzinfo=timezone.utc)
+    elapsed = (now - sent_utc).total_seconds()
+    if elapsed >= RESEND_COOLDOWN_SECONDS:
+        return 0
+    return max(1, int(RESEND_COOLDOWN_SECONDS - elapsed + 0.999))
+
+
+def _check_non_user_cooldown(email_hash: str, now_utc: datetime) -> int:
+    with _RESET_COOLDOWN_LOCK:
+        stale = [
+            k
+            for k, ts in _RESET_COOLDOWN_MAP.items()
+            if (now_utc - ts).total_seconds() >= RESEND_COOLDOWN_SECONDS * 2
+        ]
+        for k in stale:
+            _RESET_COOLDOWN_MAP.pop(k, None)
+        return check_reset_cooldown_remaining(_RESET_COOLDOWN_MAP.get(email_hash), now_utc)
+
+
+def _record_non_user_cooldown(email_hash: str, now_utc: datetime) -> None:
+    with _RESET_COOLDOWN_LOCK:
+        _RESET_COOLDOWN_MAP[email_hash] = now_utc
+
+
+def _handle_password_reset_request(
+    email: str,
+    find_user_fn=find_user_by_email,
+    get_last_created_fn=get_latest_reset_code_created_at,
+    create_code_fn=create_password_reset_code_record,
+    invalidate_code_fn=invalidate_reset_code_record,
+    send_email_fn=send_password_reset_code_email,
+    is_email_configured_fn=is_email_delivery_configured,
+    now_fn=lambda: datetime.now(timezone.utc),
+) -> Tuple[int, Dict[str, Any]]:
+    clean_email = sanitize_string(email, 160).lower()
+    if not EMAIL_RE.match(clean_email):
+        return (400, {"error": "Please enter a valid email address."})
+
+    if not is_email_configured_fn():
+        return (
+            503,
+            {
+                "error": "Verification email delivery is temporarily unavailable. Please try again later."
+            },
+        )
+
+    now_utc = now_fn()
+    email_key = hash_reset_secret(f"cooldown:{clean_email}")
+    user = find_user_fn(clean_email)
+
+    if user:
+        last_sent = get_last_created_fn(str(user["email"]))
+        retry_after = check_reset_cooldown_remaining(last_sent, now_utc)
+        if retry_after > 0:
+            return (
+                429,
+                {
+                    "error": f"Please wait {retry_after} seconds before requesting another verification code.",
+                    "retryAfterSeconds": retry_after,
+                },
+            )
+
+        code = generate_six_digit_code()
+        code_hash = hash_reset_secret(code)
+        expires_at = (
+            now_utc + timedelta(seconds=OTP_TTL_SECONDS)
+            if OTP_TTL_SECONDS > 0
+            else now_utc + timedelta(days=36500)
+        )
+        try:
+            send_email_fn(
+                to_email=str(user["email"]),
+                code=code,
+                username=user.get("username") or user.get("displayName"),
+            )
+        except EmailDeliveryError as exc:
+            return (exc.status_code, {"error": exc.user_message})
+        except Exception:
+            return (
+                503,
+                {
+                    "error": "We could not send the verification email right now. Please try again later."
+                },
+            )
+        # Persist and activate the OTP ONLY after SMTP/API delivery succeeded.
+        create_code_fn(
+            user_id=int(user["id"]),
+            email=str(user["email"]),
+            code_hash=code_hash,
+            expires_at=expires_at,
+        )
+    else:
+        retry_after = _check_non_user_cooldown(email_key, now_utc)
+        if retry_after > 0:
+            return (
+                429,
+                {
+                    "error": f"Please wait {retry_after} seconds before requesting another verification code.",
+                    "retryAfterSeconds": retry_after,
+                },
+            )
+        _record_non_user_cooldown(email_key, now_utc)
+        expires_at = (
+            now_utc + timedelta(seconds=OTP_TTL_SECONDS)
+            if OTP_TTL_SECONDS > 0
+            else now_utc + timedelta(days=36500)
+        )
+
+    return (
+        200,
+        {
+            "ok": True,
+            "message": "If an account exists for that email address, a 6-digit verification code has been sent.",
+            "maskedEmail": mask_email(clean_email),
+            "expiresInSeconds": OTP_TTL_SECONDS if OTP_TTL_SECONDS > 0 else None,
+            "resendCooldownSeconds": RESEND_COOLDOWN_SECONDS,
+            "expiresAt": expires_at.isoformat().replace("+00:00", "Z") if OTP_TTL_SECONDS > 0 else None,
+        },
+    )
+
+
+def _handle_verify_code_logic(
+    email: str,
+    raw_code: str,
+    get_record_fn=get_latest_active_reset_code_record,
+    increment_attempt_fn=increment_reset_code_attempt,
+    mark_verified_fn=mark_reset_code_verified,
+    now_fn=lambda: datetime.now(timezone.utc),
+) -> Tuple[int, Dict[str, Any]]:
+    clean_email = sanitize_string(email, 160).lower()
+    code = re.sub(r"\s+", "", sanitize_string(raw_code, 16))
+    if not EMAIL_RE.match(clean_email) or not re.match(r"^\d{6}$", code):
+        return (400, {"error": "Enter your email address and the 6-digit verification code."})
+
+    record = get_record_fn(clean_email)
+    if not record or not record.get("code_hash"):
+        return (
+            400,
+            {"error": "Invalid or expired verification code. Please request a new code."},
+        )
+
+    if OTP_TTL_SECONDS > 0:
+        now_utc = now_fn()
+        expires_at = record["expires_at"]
+        exp_utc = (
+            expires_at
+            if isinstance(expires_at, datetime) and expires_at.tzinfo
+            else expires_at.replace(tzinfo=timezone.utc)
+        )
+        if now_utc > exp_utc:
+            increment_attempt_fn(int(record["id"]), invalidate=True)
+            return (
+                410,
+                {"error": "This verification code has expired. Please request a new code."},
+            )
+
+    attempts = int(record.get("attempts") or 0)
+    if attempts >= 5:
+        increment_attempt_fn(int(record["id"]), invalidate=True)
+        return (
+            429,
+            {
+                "error": "Too many invalid attempts. Please request a new verification code."
+            },
+        )
+
+    expected_hash = hash_reset_secret(code)
+    if not timing_safe_hex_equal(expected_hash, str(record["code_hash"])):
+        next_attempts = attempts + 1
+        increment_attempt_fn(int(record["id"]), invalidate=next_attempts >= 5)
+        remaining = 5 - next_attempts
+        msg = (
+            "Too many invalid attempts. This code has been invalidated; please request a new one."
+            if next_attempts >= 5
+            else f"Incorrect verification code ({remaining} attempt{'' if remaining == 1 else 's'} remaining)."
+        )
+        status = 429 if next_attempts >= 5 else 400
+        return (status, {"error": msg})
+
+    reset_token = generate_reset_token()
+    mark_verified_fn(int(record["id"]), hash_reset_secret(reset_token))
+    return (
+        200,
+        {
+            "ok": True,
+            "resetToken": reset_token,
+            "resetExpiresInSeconds": RESET_TOKEN_TTL_SECONDS,
+        },
+    )
+
+
+def _handle_password_update_logic(
+    email: str,
+    reset_token: str,
+    new_password: str,
+    confirm_password: str,
+    consume_reset_fn=consume_reset_token_and_change_password,
+) -> Tuple[int, Dict[str, Any]]:
+    clean_email = sanitize_string(email, 160).lower()
+    clean_token = sanitize_string(reset_token, 128)
+    new_pw = new_password if isinstance(new_password, str) else ""
+    confirm = confirm_password if isinstance(confirm_password, str) else ""
+
+    if not EMAIL_RE.match(clean_email) or not clean_token:
+        return (400, {"error": "Invalid or expired password reset session. Please restart."})
+
+    strength_error = validate_password_strength(new_pw)
+    if strength_error:
+        return (400, {"error": strength_error})
+    if new_pw != confirm:
+        return (400, {"error": "New password and confirm password do not match."})
+
+    updated = consume_reset_fn(
+        email=clean_email,
+        reset_token_hash=hash_reset_secret(clean_token),
+        new_password_hash=hash_password(new_pw),
+    )
+    if not updated:
+        return (
+            400,
+            {
+                "error": "Your password reset session has expired or was already used. Please request a new code."
+            },
+        )
+
+    return (
+        200,
+        {
+            "ok": True,
+            "message": "Password updated successfully. You can now sign in with your new password.",
+        },
+    )
 
 
 def load_dotenv_file() -> None:
@@ -324,10 +579,37 @@ class DataPilotRequestHandler(BaseHTTPRequestHandler):
 
     def _require_auth(self) -> Optional[Dict[str, Any]]:
         try:
-            return authenticate_bearer_header(self.headers.get("Authorization"))
+            principal = authenticate_bearer_header(self.headers.get("Authorization"))
         except AuthError as err:
             self._send_json(err.status_code, {"error": err.message})
             return None
+
+        if principal.get("authType") == "custom" and is_sql_configured():
+            try:
+                db_user = find_user_by_uid(str(principal.get("uid") or ""))
+                if not db_user:
+                    self._send_json(401, {"error": "Unauthorized: Account session is no longer valid."})
+                    return None
+                stored_hash = str(db_user.get("passwordHash") or "")
+                if stored_hash:
+                    current_ver = compute_password_version(stored_hash)
+                    token_ver = str(principal.get("pwdVer") or "")
+                    if not token_ver or not timing_safe_hex_equal(
+                        hash_reset_secret(token_ver), hash_reset_secret(current_ver)
+                    ):
+                        self._send_json(
+                            401,
+                            {
+                                "error": "Your session ended because your password was changed. Please sign in again."
+                            },
+                        )
+                        return None
+            except Exception as exc:
+                print(f"Session verification failed: {type(exc).__name__}", file=sys.stderr)
+                self._send_json(503, {"error": "Could not verify your session right now."})
+                return None
+
+        return principal
 
     def _ensure_sql(self) -> bool:
         if not is_sql_configured():
@@ -665,6 +947,7 @@ class DataPilotRequestHandler(BaseHTTPRequestHandler):
                     "displayName": display_name,
                     "username": user.get("username"),
                     "phone": user.get("phone"),
+                    "passwordHash": user.get("passwordHash"),
                 }
             )
             self._send_json(
@@ -694,55 +977,15 @@ class DataPilotRequestHandler(BaseHTTPRequestHandler):
         if body is None:
             return
         try:
-            email = sanitize_string(body.get("email"), 160).lower()
-            if not EMAIL_RE.match(email):
-                self._send_json(
-                    400, {"error": "Please enter a valid registered email address."}
-                )
-                return
-
-            user = find_user_by_email(email)
-            if not user:
-                self._send_json(
-                    404,
-                    {
-                        "error": "No account found with that email address. Please verify or sign up."
-                    },
-                )
-                return
-
-            code = generate_six_digit_code()
-            expires_at = datetime.now(timezone.utc) + timedelta(minutes=2)
-            create_password_reset_code_record(
-                user_id=int(user["id"]),
-                email=str(user["email"]),
-                code_hash=hash_reset_secret(code),
-                expires_at=expires_at,
+            status_code, payload = _handle_password_reset_request(
+                email=str(body.get("email") or ""),
             )
-
-            delivery = send_password_reset_code_email(
-                to_email=str(user["email"]),
-                code=code,
-                username=user.get("username") or user.get("displayName"),
-            )
-            payload: Dict[str, Any] = {
-                "ok": True,
-                "delivery": delivery["deliveredBy"],
-                "expiresInSeconds": 120,
-                "expiresAt": expires_at.isoformat().replace("+00:00", "Z"),
-            }
-            if delivery["deliveredBy"] == "preview":
-                payload["previewCode"] = code
-            self._send_json(200, payload)
+            self._send_json(status_code, payload)
         except Exception as exc:
-            print(f"POST /api/auth/forgot-password failed: {exc}", file=sys.stderr)
+            print(f"POST /api/auth/forgot-password failed: {type(exc).__name__}", file=sys.stderr)
             self._send_json(
                 500,
-                {
-                    "error": str(exc)
-                    if str(exc)
-                    else "Unable to send password reset code right now."
-                },
+                {"error": "Unable to process your password reset request right now. Please try again."},
             )
 
     def _handle_verify_reset_code(self) -> None:
@@ -752,68 +995,17 @@ class DataPilotRequestHandler(BaseHTTPRequestHandler):
         if body is None:
             return
         try:
-            email = sanitize_string(body.get("email"), 160).lower()
-            code = re.sub(r"\s+", "", sanitize_string(body.get("code"), 16))
-            if not EMAIL_RE.match(email) or not re.match(r"^\d{6}$", code):
-                self._send_json(
-                    400, {"error": "Enter your email and the 6-digit verification code."}
-                )
-                return
-
-            record = get_latest_active_reset_code_record(email)
-            if not record:
-                self._send_json(
-                    400,
-                    {"error": "No active reset code found for this email. Request a new code."},
-                )
-                return
-
-            expires_at = record["expires_at"]
-            exp_utc = (
-                expires_at
-                if isinstance(expires_at, datetime) and expires_at.tzinfo
-                else expires_at.replace(tzinfo=timezone.utc)
+            status_code, payload = _handle_verify_code_logic(
+                email=str(body.get("email") or ""),
+                raw_code=str(body.get("code") or ""),
             )
-            if datetime.now(timezone.utc) > exp_utc:
-                increment_reset_code_attempt(int(record["id"]), invalidate=True)
-                self._send_json(
-                    410,
-                    {
-                        "error": "Verification code has expired (2-minute limit exceeded). Please request a new code."
-                    },
-                )
-                return
-
-            attempts = int(record.get("attempts") or 0)
-            if attempts >= 5:
-                increment_reset_code_attempt(int(record["id"]), invalidate=True)
-                self._send_json(
-                    429,
-                    {
-                        "error": "Too many invalid attempts. Please request a fresh verification code."
-                    },
-                )
-                return
-
-            expected_hash = hash_reset_secret(code)
-            if not timing_safe_hex_equal(expected_hash, str(record["code_hash"])):
-                next_attempts = attempts + 1
-                increment_reset_code_attempt(int(record["id"]), invalidate=next_attempts >= 5)
-                remaining = 5 - next_attempts
-                msg = (
-                    "Invalid code. Maximum attempts reached; please request a new code."
-                    if next_attempts >= 5
-                    else f"Incorrect verification code ({remaining} attempt{'' if remaining == 1 else 's'} remaining)."
-                )
-                self._send_json(400, {"error": msg})
-                return
-
-            reset_token = generate_reset_token()
-            mark_reset_code_verified(int(record["id"]), hash_reset_secret(reset_token))
-            self._send_json(200, {"ok": True, "resetToken": reset_token})
+            self._send_json(status_code, payload)
         except Exception as exc:
-            print(f"POST /api/auth/verify-reset-code failed: {exc}", file=sys.stderr)
-            self._send_json(500, {"error": "Could not verify the reset code right now."})
+            print(f"POST /api/auth/verify-reset-code failed: {type(exc).__name__}", file=sys.stderr)
+            self._send_json(
+                500,
+                {"error": "Could not verify the reset code right now. Please try again."},
+            )
 
     def _handle_reset_password(self) -> None:
         if not self._enforce_rate_limit() or not self._ensure_sql():
@@ -822,54 +1014,22 @@ class DataPilotRequestHandler(BaseHTTPRequestHandler):
         if body is None:
             return
         try:
-            email = sanitize_string(body.get("email"), 160).lower()
-            reset_token = sanitize_string(body.get("resetToken"), 128)
-            new_pw = body.get("newPassword") if isinstance(body.get("newPassword"), str) else ""
-            confirm = (
-                body.get("confirmPassword")
-                if isinstance(body.get("confirmPassword"), str)
-                else ""
+            status_code, payload = _handle_password_update_logic(
+                email=str(body.get("email") or ""),
+                reset_token=str(body.get("resetToken") or ""),
+                new_password=body.get("newPassword") if isinstance(body.get("newPassword"), str) else "",
+                confirm_password=(
+                    body.get("confirmPassword")
+                    if isinstance(body.get("confirmPassword"), str)
+                    else ""
+                ),
             )
-
-            if not EMAIL_RE.match(email) or not reset_token:
-                self._send_json(400, {"error": "Missing password reset verification session."})
-                return
-            if len(new_pw) < 8 or len(new_pw) > 128:
-                self._send_json(
-                    400, {"error": "New password must be between 8 and 128 characters."}
-                )
-                return
-            if new_pw != confirm:
-                self._send_json(
-                    400, {"error": "New password and confirm password do not match."}
-                )
-                return
-
-            updated = consume_reset_token_and_change_password(
-                email=email,
-                reset_token_hash=hash_reset_secret(reset_token),
-                new_password_hash=hash_password(new_pw),
-            )
-            if not updated:
-                self._send_json(
-                    400,
-                    {
-                        "error": "Your password reset session expired or was already used. Please request a new code."
-                    },
-                )
-                return
-
-            self._send_json(
-                200,
-                {
-                    "ok": True,
-                    "message": "Password updated successfully. Sign in with your new password.",
-                },
-            )
+            self._send_json(status_code, payload)
         except Exception as exc:
-            print(f"POST /api/auth/reset-password failed: {exc}", file=sys.stderr)
+            print(f"POST /api/auth/reset-password failed: {type(exc).__name__}", file=sys.stderr)
             self._send_json(
-                500, {"error": "Unable to update password right now. Please try again."}
+                500,
+                {"error": "Unable to update your password right now. Please try again."},
             )
 
     def _handle_put_preferences(self) -> None:
@@ -1671,6 +1831,7 @@ class ReusableThreadingHTTPServer(ThreadingHTTPServer):
 def main() -> None:
     global _VITE_BRIDGE
     load_dotenv_file()
+    log_smtp_startup_status()
 
     dev_flag = "--dev" in sys.argv and (os.getenv("NODE_ENV") or "").lower() != "production"
     port_raw = (os.getenv("PORT") or "3000").strip()

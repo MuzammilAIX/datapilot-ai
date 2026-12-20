@@ -810,11 +810,11 @@ export function AIAnalystPage() {
                           {structured.summary}
                         </p>
                         {structured.rankedItems.length > 0 && (
-                          <ul className="divide-y divide-border bg-surface-secondary border border-border rounded-lg px-4">
+                          <ul className="divide-y divide-border bg-surface-secondary border border-border rounded-lg px-4 max-h-[360px] overflow-y-auto">
                             {structured.rankedItems.map((item, idx) => (
                               <li
                                 key={`${item.label}-${idx}`}
-                                className="py-3 flex items-center justify-between gap-3"
+                                className="py-2.5 flex items-center justify-between gap-3"
                               >
                                 <span className="text-body-md font-medium text-on-surface truncate">
                                   {item.label}
@@ -825,7 +825,7 @@ export function AIAnalystPage() {
                                       {item.share}
                                     </span>
                                   )}
-                                  <span className="font-mono text-mono-md text-on-surface tabular-nums">
+                                  <span className="font-mono text-mono-md text-on-surface tabular-nums text-right">
                                     {item.formattedValue}
                                   </span>
                                 </div>
@@ -837,10 +837,14 @@ export function AIAnalystPage() {
 
                       {structured.kpis.length > 0 && (
                         <div className="grid grid-cols-2 gap-3">
-                          {structured.kpis.slice(0, 2).map((kpi, idx) => (
+                          {structured.kpis.map((kpi, idx) => (
                             <div
                               key={`${kpi.label}-${idx}`}
-                              className="bg-surface-secondary border border-border rounded-lg p-3.5"
+                              className={`bg-surface-secondary border border-border rounded-lg p-3.5 ${
+                                structured.kpis.length % 2 === 1 && idx === structured.kpis.length - 1
+                                  ? 'col-span-2'
+                                  : ''
+                              }`}
                             >
                               <div className="text-label-sm text-on-surface-muted truncate">{kpi.label}</div>
                               <div

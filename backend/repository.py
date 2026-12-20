@@ -87,6 +87,23 @@ def find_user_by_username_or_email(identifier: str) -> Optional[Dict[str, Any]]:
     return _map_user_row(rows[0]) if rows else None
 
 
+def find_user_by_uid(uid: str) -> Optional[Dict[str, Any]]:
+    ensure_schema_initialized()
+    clean_uid = (uid or "").strip()
+    if not clean_uid:
+        return None
+    rows = db_query(
+        """
+        SELECT id, uid, username, email, phone, password_hash, display_name, created_at, updated_at
+        FROM users
+        WHERE uid = $1
+        LIMIT 1
+        """,
+        [clean_uid],
+    )
+    return _map_user_row(rows[0]) if rows else None
+
+
 def create_local_user_account(
     username: str,
     email: str,
@@ -153,13 +170,45 @@ def get_latest_active_reset_code_record(email: str) -> Optional[Dict[str, Any]]:
     return rows[0] if rows else None
 
 
+def get_latest_reset_code_created_at(email: str) -> Optional[datetime]:
+    ensure_schema_initialized()
+    normalized = email.strip().lower()
+    rows = db_query(
+        """
+        SELECT created_at
+        FROM password_reset_codes
+        WHERE lower(email) = $1
+        ORDER BY created_at DESC
+        LIMIT 1
+        """,
+        [normalized],
+    )
+    if not rows:
+        return None
+    ts = rows[0].get("created_at")
+    if isinstance(ts, datetime):
+        return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+    return None
+
+
+def invalidate_reset_code_record(record_id: int) -> None:
+    ensure_schema_initialized()
+    db_query(
+        """
+        DELETE FROM password_reset_codes
+        WHERE id = $1
+        """,
+        [record_id],
+    )
+
+
 def increment_reset_code_attempt(record_id: int, invalidate: bool = False) -> None:
     ensure_schema_initialized()
     if invalidate:
         db_query(
             """
             UPDATE password_reset_codes
-            SET attempts = attempts + 1, used_at = NOW()
+            SET attempts = attempts + 1, used_at = NOW(), code_hash = ''
             WHERE id = $1
             """,
             [record_id],
@@ -180,8 +229,8 @@ def mark_reset_code_verified(record_id: int, reset_token_hash: str) -> None:
     db_query(
         """
         UPDATE password_reset_codes
-        SET verified_at = NOW(), reset_token_hash = $2
-        WHERE id = $1
+        SET verified_at = NOW(), reset_token_hash = $2, code_hash = ''
+        WHERE id = $1 AND used_at IS NULL
         """,
         [record_id, reset_token_hash],
     )
@@ -224,14 +273,30 @@ def consume_reset_token_and_change_password(
             return False
 
         tx.execute(
-            "UPDATE password_reset_codes SET used_at = NOW() WHERE id = $1",
-            [record["id"]],
+            """
+            UPDATE password_reset_codes
+            SET used_at = NOW(), code_hash = '', reset_token_hash = NULL
+            WHERE user_id = $1 AND used_at IS NULL
+            """,
+            [record["user_id"]],
         )
         tx.execute(
             "UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1",
             [record["user_id"], new_password_hash],
         )
         return True
+
+
+def update_user_password_by_id(user_id: int, new_password_hash: str) -> None:
+    ensure_schema_initialized()
+    db_query(
+        """
+        UPDATE users
+        SET password_hash = $2, updated_at = NOW()
+        WHERE id = $1
+        """,
+        [user_id, new_password_hash],
+    )
 
 
 def get_preferences_for_user(user_id: int) -> Dict[str, Any]:
