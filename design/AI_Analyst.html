@@ -1,0 +1,483 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Analyst — DataPilot AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="af6ff217879797c2===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0B1120',
+        'on-background': '#F1F5F9',
+        'sidebar': '#101827',
+        'on-sidebar': '#F1F5F9',
+        'surface': '#151F30',
+        'on-surface': '#F1F5F9',
+        'surface-secondary': '#1B2638',
+        'on-surface-secondary': '#F1F5F9',
+        'on-surface-muted': '#94A3B8',
+        'border': '#273449',
+        'border-subtle': '#1E293B',
+        'primary': '#4F46E5',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#1E2246',
+        'on-primary-container': '#C7D2FE',
+        'indigo': '#6366F1',
+        'on-indigo': '#05070E',
+        'secondary': '#06B6D4',
+        'on-secondary': '#0B1120',
+        'secondary-container': '#0E2D3B',
+        'on-secondary-container': '#67E8F9',
+        'success': '#16A34A',
+        'on-success': '#0B1120',
+        'success-container': '#0B2E1E',
+        'on-success-container': '#4ADE80',
+        'warning': '#F59E0B',
+        'on-warning': '#0B1120',
+        'warning-container': '#2D210B',
+        'on-warning-container': '#FCD34D',
+        'error': '#EF4444',
+        'on-error': '#0B1120',
+        'error-container': '#331419',
+        'on-error-container': '#FCA5A5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'gutter-2xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-screen flex bg-background">
+    <div id="mobile-backdrop" onclick="toggleMobileDrawer(false)" class="fixed inset-0 bg-background/80 z-40 hidden lg:hidden"></div>
+
+    <!-- Shared Left Sidebar -->
+    <aside id="app-sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-64 min-h-screen bg-sidebar border-r border-border flex flex-col justify-between transition-transform duration-surface-enter -translate-x-full lg:translate-x-0 shrink-0">
+      <div class="flex flex-col gap-gutter-xl p-gutter-lg">
+        <div class="flex items-center justify-between gap-gutter-sm px-gutter-xs">
+          <a href="../overview/OverviewDashboard.html" class="flex items-center gap-gutter-md min-w-0">
+            <div class="w-9 h-9 rounded bg-primary text-on-primary flex items-center justify-center shrink-0 border border-indigo/40">
+              <i data-lucide="bar-chart-3" class="w-5 h-5" aria-hidden="true"></i>
+            </div>
+            <div class="sidebar-label min-w-0">
+              <div data-design-text-token="title-md" class="font-title text-title-md text-on-sidebar leading-tight">DataPilot AI</div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted leading-tight">Conversational BI Workspace</div>
+            </div>
+          </a>
+          <button type="button" onclick="toggleSidebarCollapse()" aria-label="Collapse sidebar" class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="panel-left-close" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+          <button type="button" onclick="toggleMobileDrawer(false)" aria-label="Close navigation" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary">
+            <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <nav aria-label="Primary navigation" class="flex flex-col gap-gutter-xs">
+          <a href="../overview/OverviewDashboard.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Overview</span>
+          </a>
+          <a href="../data-workspace/DataWorkspace.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="database" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Data Workspace</span>
+          </a>
+          <a href="../ai-analyst/AIAnalyst.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded bg-primary-container text-on-primary-container border border-indigo/40 transition-colors duration-state-change">
+            <i data-lucide="sparkles" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">AI Analyst</span>
+          </a>
+          <a href="../visualizations/Visualizations.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="pie-chart" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Visualizations</span>
+          </a>
+          <a href="../reports/Reports.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="file-text" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Reports</span>
+          </a>
+          <a href="../analysis-history/AnalysisHistory.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="history" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Analysis History</span>
+          </a>
+          <a href="../settings/Settings.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="settings" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-lg border-t border-border">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0 font-label text-label-lg">M</div>
+          <div class="sidebar-label min-w-0">
+            <div data-design-text-token="label-lg" class="font-label text-label-lg text-on-sidebar leading-tight">Muzammil Hussain</div>
+            <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted leading-tight">itzmuzammil.ai.dev</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Shared Top Header -->
+      <header class="h-16 bg-sidebar border-b border-border px-gutter-md lg:px-gutter-2xl flex items-center justify-between gap-gutter-sm lg:gap-gutter-lg sticky top-0 z-30">
+        <div class="flex items-center gap-gutter-sm lg:gap-gutter-md min-w-0">
+          <button type="button" onclick="toggleMobileDrawer(true)" aria-label="Open navigation" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded bg-surface-secondary border border-border text-on-surface shrink-0">
+            <i data-lucide="menu" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted hidden sm:inline">Workspace</span>
+            <span class="text-on-surface-muted hidden sm:inline">/</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">AI Analyst</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm lg:gap-gutter-md shrink-0">
+          <div class="relative hidden md:block w-64">
+            <i data-lucide="search" class="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true"></i>
+            <input type="search" aria-label="Search workspace" placeholder="Search datasets, insights..." class="w-full pl-9 pr-gutter-md py-gutter-xs rounded bg-surface-secondary border border-border text-on-surface font-body text-body-md placeholder-on-surface-muted focus:border-indigo focus:ring-1 focus:ring-indigo focus:outline-none">
+          </div>
+
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs rounded-full bg-success-container text-on-success-container border border-success/30 shrink-0">
+            <span class="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Gemini Connected</span>
+          </span>
+
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications" class="relative inline-flex items-center justify-center w-9 h-9 rounded bg-surface-secondary text-on-surface-muted border border-border hover:text-on-surface hover:border-indigo/60 transition-colors duration-state-change shrink-0">
+            <i data-lucide="bell" class="w-4 h-4" aria-hidden="true"></i>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-indigo" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" aria-label="User profile menu" class="inline-flex items-center gap-gutter-sm p-1 sm:pl-gutter-xs sm:pr-gutter-sm sm:py-gutter-xs rounded bg-surface-secondary border border-border hover:border-indigo/60 transition-colors duration-state-change shrink-0">
+            <span class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md">M</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-on-surface-muted hidden sm:inline" aria-hidden="true"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Page Content: Conversational BI Centerpiece -->
+      <main class="flex-1 p-gutter-lg lg:p-gutter-2xl max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-xl">
+        <!-- A. AI Analyst Context Header -->
+        <section class="bg-surface border border-border rounded-lg p-gutter-xl flex flex-col md:flex-row md:items-center md:justify-between gap-gutter-lg">
+          <div class="flex items-center gap-gutter-lg">
+            <div class="w-11 h-11 rounded-lg bg-primary-container text-on-primary-container border border-indigo/40 flex items-center justify-center shrink-0">
+              <i data-lucide="sparkles" class="w-5 h-5" aria-hidden="true"></i>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-gutter-sm">
+                <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">AI Analyst</h1>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container border border-secondary/30 font-label text-label-sm">Powered by Gemini</span>
+              </div>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Ask questions about your data in natural language.</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-gutter-md">
+            <div class="px-gutter-md py-gutter-xs rounded bg-surface-secondary border border-border flex items-center gap-gutter-sm">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4 text-indigo" aria-hidden="true"></i>
+              <span class="font-mono text-mono-md text-on-surface">al-noor-mart-sales.csv</span>
+            </div>
+            <button type="button" onclick="toggleEmptyChat()" id="toggle-empty-btn" class="px-gutter-md py-gutter-xs rounded bg-surface-secondary border border-border text-on-surface-muted hover:text-on-surface hover:border-indigo/60 font-label text-label-md transition-colors duration-state-change">
+              New Conversation
+            </button>
+          </div>
+        </section>
+
+        <!-- B, C, D. Active Conversation Thread -->
+        <section id="active-conversation" class="flex flex-col gap-gutter-xl">
+          <!-- User Message -->
+          <div class="flex justify-end">
+            <div class="max-w-2xl bg-primary-container border border-indigo/40 rounded-lg px-gutter-xl py-gutter-lg flex items-start gap-gutter-md">
+              <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">M</div>
+              <div>
+                <p data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary-container mb-gutter-xs">Muzammil Hussain • Just now</p>
+                <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface">Show me the top 5 products by revenue and their sales trend.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Copilot Structured Response -->
+          <article class="bg-surface border border-border rounded-lg p-gutter-xl lg:p-gutter-2xl flex flex-col gap-gutter-xl">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-lg border-b border-border">
+              <div class="flex items-center gap-gutter-md">
+                <div class="w-9 h-9 rounded bg-primary-container text-on-primary-container border border-indigo/40 flex items-center justify-center">
+                  <i data-lucide="bot" class="w-5 h-5" aria-hidden="true"></i>
+                </div>
+                <div>
+                  <div class="flex items-center gap-gutter-sm">
+                    <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">DataPilot AI Analyst</span>
+                    <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container border border-success/30 font-label text-label-sm">
+                      <i data-lucide="check-circle-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                      Verified against 24,780 rows
+                    </span>
+                  </div>
+                  <p data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted">Executed aggregation on Product, Sales, and OrderDate</p>
+                </div>
+              </div>
+              <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" onclick="copyAnswer(this)" aria-label="Copy response" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-surface-secondary text-on-surface-muted border border-border hover:text-on-surface hover:border-indigo/60 font-label text-label-md transition-colors duration-state-change">
+                <i data-lucide="copy" class="w-4 h-4" aria-hidden="true"></i>
+                <span>Copy</span>
+              </button>
+            </header>
+
+            <!-- Summary & Ranked Metrics -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+              <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+                <div>
+                  <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface mb-gutter-md">Here are the top 5 products by revenue:</p>
+                  <ul class="divide-y divide-border bg-surface-secondary border border-border rounded-lg px-gutter-lg">
+                    <li class="py-gutter-md flex items-center justify-between">
+                      <span class="font-body text-body-md text-on-surface font-medium">1. Laptop</span>
+                      <span class="font-mono text-mono-md text-on-surface tabular-nums">$120,000</span>
+                    </li>
+                    <li class="py-gutter-md flex items-center justify-between">
+                      <span class="font-body text-body-md text-on-surface font-medium">2. Mobile</span>
+                      <span class="font-mono text-mono-md text-on-surface tabular-nums">$90,000</span>
+                    </li>
+                    <li class="py-gutter-md flex items-center justify-between">
+                      <span class="font-body text-body-md text-on-surface font-medium">3. Tablet</span>
+                      <span class="font-mono text-mono-md text-on-surface tabular-nums">$60,000</span>
+                    </li>
+                    <li class="py-gutter-md flex items-center justify-between">
+                      <span class="font-body text-body-md text-on-surface font-medium">4. Monitor</span>
+                      <span class="font-mono text-mono-md text-on-surface tabular-nums">$40,000</span>
+                    </li>
+                    <li class="py-gutter-md flex items-center justify-between">
+                      <span class="font-body text-body-md text-on-surface font-medium">5. Keyboard</span>
+                      <span class="font-mono text-mono-md text-on-surface tabular-nums">$35,000</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <!-- Key Numerical Metric Callouts -->
+                <div class="grid grid-cols-2 gap-gutter-md">
+                  <div class="bg-surface-secondary border border-border rounded-lg p-gutter-md">
+                    <div class="font-label text-label-sm text-on-surface-muted">Top 5 Combined</div>
+                    <div class="font-headline text-headline-md text-on-surface tabular-nums mt-gutter-xs">$345,000</div>
+                  </div>
+                  <div class="bg-surface-secondary border border-border rounded-lg p-gutter-md">
+                    <div class="font-label text-label-sm text-on-surface-muted">Lead Product Share</div>
+                    <div class="font-headline text-headline-md text-on-secondary-container tabular-nums mt-gutter-xs">34.8%</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- C. Embedded Dual Visualizations -->
+              <div class="lg:col-span-7 grid grid-cols-1 gap-gutter-lg">
+                <!-- Revenue by Product -->
+                <div class="bg-surface-secondary border border-border rounded-lg p-gutter-lg">
+                  <div class="flex items-center justify-between mb-gutter-md">
+                    <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Revenue by Product (USD)</h2>
+                    <span class="font-label text-label-sm text-on-surface-muted">Top 5 Ranked</span>
+                  </div>
+                  <svg viewBox="0 0 540 165" class="w-full h-40" role="img" aria-label="Revenue by product horizontal bar chart">
+                    <g stroke="#273449" stroke-width="1">
+                      <line x1="86" y1="16" x2="86" y2="140"></line>
+                      <line x1="226" y1="16" x2="226" y2="140"></line>
+                      <line x1="366" y1="16" x2="366" y2="140"></line>
+                      <line x1="506" y1="16" x2="506" y2="140"></line>
+                    </g>
+                    <g fill="#94A3B8" font-size="11" font-family="Inter, sans-serif" text-anchor="end">
+                      <text x="78" y="30">Laptop</text>
+                      <text x="78" y="55">Mobile</text>
+                      <text x="78" y="80">Tablet</text>
+                      <text x="78" y="105">Monitor</text>
+                      <text x="78" y="130">Keyboard</text>
+                    </g>
+                    <rect x="86" y="18" width="380" height="16" rx="4" fill="#6366F1"></rect>
+                    <rect x="86" y="43" width="285" height="16" rx="4" fill="#06B6D4"></rect>
+                    <rect x="86" y="68" width="190" height="16" rx="4" fill="#6366F1" fill-opacity="0.8"></rect>
+                    <rect x="86" y="93" width="127" height="16" rx="4" fill="#06B6D4" fill-opacity="0.8"></rect>
+                    <rect x="86" y="118" width="111" height="16" rx="4" fill="#6366F1" fill-opacity="0.6"></rect>
+                    <g fill="#F1F5F9" font-size="11" font-family="Source Code Pro, monospace">
+                      <text x="472" y="30">$120k</text>
+                      <text x="377" y="55">$90k</text>
+                      <text x="282" y="80">$60k</text>
+                      <text x="219" y="105">$40k</text>
+                      <text x="203" y="130">$35k</text>
+                    </g>
+                    <g fill="#94A3B8" font-size="10" font-family="Inter, sans-serif" text-anchor="middle">
+                      <text x="86" y="156">$0</text>
+                      <text x="226" y="156">$45k</text>
+                      <text x="366" y="156">$90k</text>
+                      <text x="506" y="156">$135k</text>
+                    </g>
+                  </svg>
+                </div>
+
+                <!-- Monthly Sales Trend -->
+                <div class="bg-surface-secondary border border-border rounded-lg p-gutter-lg">
+                  <div class="flex items-center justify-between mb-gutter-md">
+                    <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Monthly Sales Trend</h2>
+                    <span class="font-label text-label-sm text-on-surface-muted">Jan – Dec</span>
+                  </div>
+                  <svg viewBox="0 0 540 140" class="w-full h-32" role="img" aria-label="Monthly sales trend chart">
+                    <g stroke="#273449" stroke-width="1">
+                      <line x1="44" y1="18" x2="520" y2="18"></line>
+                      <line x1="44" y1="62" x2="520" y2="62"></line>
+                      <line x1="44" y1="106" x2="520" y2="106"></line>
+                    </g>
+                    <g fill="#94A3B8" font-size="10" font-family="Inter, sans-serif" text-anchor="end">
+                      <text x="38" y="22">$45k</text>
+                      <text x="38" y="66">$25k</text>
+                      <text x="38" y="110">$0</text>
+                    </g>
+                    <path d="M 56 88 L 138 78 L 220 68 L 302 58 L 384 44 L 466 32 L 516 22" fill="none" stroke="#06B6D4" stroke-width="2.5" stroke-linecap="round"></path>
+                    <g fill="#94A3B8" font-size="10" font-family="Inter, sans-serif" text-anchor="middle">
+                      <text x="56" y="126">Jan</text>
+                      <text x="138" y="126">Mar</text>
+                      <text x="220" y="126">May</text>
+                      <text x="302" y="126">Jul</text>
+                      <text x="384" y="126">Sep</text>
+                      <text x="466" y="126">Nov</text>
+                      <text x="516" y="126">Dec</text>
+                    </g>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- F. Clean Empty Conversation State (Hidden by default; toggleable) -->
+        <section id="empty-conversation" hidden class="bg-surface border border-border rounded-lg p-gutter-2xl flex flex-col items-center justify-center text-center gap-gutter-md min-h-80">
+          <div class="w-12 h-12 rounded-lg bg-primary-container text-on-primary-container border border-indigo/30 flex items-center justify-center">
+            <i data-lucide="sparkles" class="w-6 h-6" aria-hidden="true"></i>
+          </div>
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Start a new analytical session</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted max-w-md">Ask DataPilot AI about trends, outliers, profit margins, or select a suggested prompt below to analyze <span class="font-mono text-on-surface">al-noor-mart-sales.csv</span>.</p>
+        </section>
+
+        <!-- E. Suggested Prompts & Large Chat Input -->
+        <section class="bg-surface border border-border rounded-lg p-gutter-lg flex flex-col gap-gutter-md sticky bottom-gutter-lg">
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <span class="font-label text-label-sm text-on-surface-muted mr-gutter-xs">Suggested:</span>
+            <button type="button" onclick="usePrompt(this)" class="px-gutter-md py-gutter-xs rounded-full bg-surface-secondary border border-border text-on-surface hover:border-indigo/70 font-label text-label-md transition-colors duration-state-change">Show monthly sales trends</button>
+            <button type="button" onclick="usePrompt(this)" class="px-gutter-md py-gutter-xs rounded-full bg-surface-secondary border border-border text-on-surface hover:border-indigo/70 font-label text-label-md transition-colors duration-state-change">Calculate total sales</button>
+            <button type="button" onclick="usePrompt(this)" class="px-gutter-md py-gutter-xs rounded-full bg-surface-secondary border border-border text-on-surface hover:border-indigo/70 font-label text-label-md transition-colors duration-state-change">Find top products</button>
+            <button type="button" onclick="usePrompt(this)" class="px-gutter-md py-gutter-xs rounded-full bg-surface-secondary border border-border text-on-surface hover:border-indigo/70 font-label text-label-md transition-colors duration-state-change">Analyze profit margins</button>
+            <button type="button" onclick="usePrompt(this)" class="px-gutter-md py-gutter-xs rounded-full bg-surface-secondary border border-border text-on-surface hover:border-indigo/70 font-label text-label-md transition-colors duration-state-change">Generate business report</button>
+          </div>
+
+          <form onsubmit="event.preventDefault();" class="flex flex-col sm:flex-row items-stretch sm:items-end gap-gutter-md">
+            <div class="flex-1 relative">
+              <textarea id="analyst-input" rows="2" placeholder="Ask a question about al-noor-mart-sales.csv..." class="w-full px-gutter-lg py-gutter-md pr-12 rounded bg-surface-secondary border border-border text-on-surface font-body text-body-md placeholder-on-surface-muted focus:border-indigo focus:ring-1 focus:ring-indigo focus:outline-none resize-none"></textarea>
+              <button type="button" aria-label="Attach dataset" class="absolute right-3 bottom-3 text-on-surface-muted hover:text-on-surface">
+                <i data-lucide="paperclip" class="w-4 h-4" aria-hidden="true"></i>
+              </button>
+            </div>
+            <button type="submit" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-md rounded bg-primary text-on-primary border border-indigo/40 hover:bg-indigo transition-colors duration-state-change shrink-0">
+              <i data-lucide="send" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Analyze</span>
+            </button>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+    });
+    function toggleMobileDrawer(open) {
+      const sidebar = document.getElementById('app-sidebar');
+      const backdrop = document.getElementById('mobile-backdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+    function toggleSidebarCollapse() {
+      const sidebar = document.getElementById('app-sidebar');
+      const labels = sidebar.querySelectorAll('.sidebar-label');
+      const collapsed = sidebar.classList.toggle('lg:w-20');
+      sidebar.classList.toggle('w-64', !collapsed);
+      labels.forEach(el => el.classList.toggle('lg:hidden', collapsed));
+    }
+    function usePrompt(btn) {
+      document.getElementById('analyst-input').value = btn.textContent.trim();
+      document.getElementById('analyst-input').focus();
+    }
+    function toggleEmptyChat() {
+      const active = document.getElementById('active-conversation');
+      const empty = document.getElementById('empty-conversation');
+      const btn = document.getElementById('toggle-empty-btn');
+      const isNowEmpty = !empty.hidden;
+      active.hidden = !isNowEmpty;
+      empty.hidden = isNowEmpty;
+      btn.textContent = isNowEmpty ? 'New Conversation' : 'Restore Sample Thread';
+    }
+    function copyAnswer(btn) {
+      const label = btn.querySelector('span');
+      if (label) {
+        label.textContent = 'Copied';
+        setTimeout(() => { label.textContent = 'Copy'; }, 1500);
+      }
+    }
+  </script>
+
+
+</body></html>

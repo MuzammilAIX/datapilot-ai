@@ -1,0 +1,533 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overview Dashboard — DataPilot AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="af6ff217879797c2===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0B1120',
+        'on-background': '#F1F5F9',
+        'sidebar': '#101827',
+        'on-sidebar': '#F1F5F9',
+        'surface': '#151F30',
+        'on-surface': '#F1F5F9',
+        'surface-secondary': '#1B2638',
+        'on-surface-secondary': '#F1F5F9',
+        'on-surface-muted': '#94A3B8',
+        'border': '#273449',
+        'border-subtle': '#1E293B',
+        'primary': '#4F46E5',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#1E2246',
+        'on-primary-container': '#C7D2FE',
+        'indigo': '#6366F1',
+        'on-indigo': '#05070E',
+        'secondary': '#06B6D4',
+        'on-secondary': '#0B1120',
+        'secondary-container': '#0E2D3B',
+        'on-secondary-container': '#67E8F9',
+        'success': '#16A34A',
+        'on-success': '#0B1120',
+        'success-container': '#0B2E1E',
+        'on-success-container': '#4ADE80',
+        'warning': '#F59E0B',
+        'on-warning': '#0B1120',
+        'warning-container': '#2D210B',
+        'on-warning-container': '#FCD34D',
+        'error': '#EF4444',
+        'on-error': '#0B1120',
+        'error-container': '#331419',
+        'on-error-container': '#FCA5A5',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'gutter-2xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-screen flex bg-background">
+    <!-- Mobile Drawer Backdrop -->
+    <div id="mobile-backdrop" onclick="toggleMobileDrawer(false)" class="fixed inset-0 bg-background/80 z-40 hidden lg:hidden"></div>
+
+    <!-- Shared Left Sidebar -->
+    <aside id="app-sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-64 min-h-screen bg-sidebar border-r border-border flex flex-col justify-between transition-transform duration-surface-enter -translate-x-full lg:translate-x-0 shrink-0">
+      <div class="flex flex-col gap-gutter-xl p-gutter-lg">
+        <!-- Brand Header -->
+        <div class="flex items-center justify-between gap-gutter-sm px-gutter-xs">
+          <a href="../overview/OverviewDashboard.html" class="flex items-center gap-gutter-md min-w-0">
+            <div class="w-9 h-9 rounded bg-primary text-on-primary flex items-center justify-center shrink-0 border border-indigo/40">
+              <i data-lucide="bar-chart-3" class="w-5 h-5" aria-hidden="true"></i>
+            </div>
+            <div class="sidebar-label min-w-0">
+              <div data-design-text-token="title-md" class="font-title text-title-md text-on-sidebar leading-tight">DataPilot AI</div>
+              <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted leading-tight">Conversational BI Workspace</div>
+            </div>
+          </a>
+          <button type="button" onclick="toggleSidebarCollapse()" aria-label="Collapse sidebar" class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="panel-left-close" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+          <button type="button" onclick="toggleMobileDrawer(false)" aria-label="Close navigation" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary">
+            <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <!-- Navigation Links -->
+        <nav aria-label="Primary navigation" class="flex flex-col gap-gutter-xs">
+          <a href="../overview/OverviewDashboard.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded bg-primary-container text-on-primary-container border border-indigo/40 transition-colors duration-state-change">
+            <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Overview</span>
+          </a>
+          <a href="../data-workspace/DataWorkspace.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="database" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Data Workspace</span>
+          </a>
+          <a href="../ai-analyst/AIAnalyst.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="sparkles" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">AI Analyst</span>
+          </a>
+          <a href="../visualizations/Visualizations.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="pie-chart" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Visualizations</span>
+          </a>
+          <a href="../reports/Reports.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="file-text" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Reports</span>
+          </a>
+          <a href="../analysis-history/AnalysisHistory.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="history" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Analysis History</span>
+          </a>
+          <a href="../settings/Settings.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-on-surface-muted hover:text-on-surface hover:bg-surface-secondary transition-colors duration-state-change">
+            <i data-lucide="settings" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- User Account Footer -->
+      <div class="p-gutter-lg border-t border-border">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0 font-label text-label-lg">M</div>
+          <div class="sidebar-label min-w-0">
+            <div data-design-text-token="label-lg" class="font-label text-label-lg text-on-sidebar leading-tight">Muzammil Hussain</div>
+            <div data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted leading-tight">itzmuzammil.ai.dev</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Shared Top Header -->
+      <header class="h-16 bg-sidebar border-b border-border px-gutter-md lg:px-gutter-2xl flex items-center justify-between gap-gutter-sm lg:gap-gutter-lg sticky top-0 z-30">
+        <div class="flex items-center gap-gutter-sm lg:gap-gutter-md min-w-0">
+          <button type="button" onclick="toggleMobileDrawer(true)" aria-label="Open navigation" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded bg-surface-secondary border border-border text-on-surface shrink-0">
+            <i data-lucide="menu" class="w-4 h-4" aria-hidden="true"></i>
+          </button>
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted hidden sm:inline">Workspace</span>
+            <span class="text-on-surface-muted hidden sm:inline">/</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">Overview</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm lg:gap-gutter-md shrink-0">
+          <!-- Global Search -->
+          <div class="relative hidden md:block w-64">
+            <i data-lucide="search" class="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true"></i>
+            <input type="search" aria-label="Search workspace" placeholder="Search datasets, insights..." class="w-full pl-9 pr-gutter-md py-gutter-xs rounded bg-surface-secondary border border-border text-on-surface font-body text-body-md placeholder-on-surface-muted focus:border-indigo focus:ring-1 focus:ring-indigo focus:outline-none">
+          </div>
+
+          <!-- Gemini Connection Status -->
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs rounded-full bg-success-container text-on-success-container border border-success/30 shrink-0">
+            <span class="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Gemini Connected</span>
+          </span>
+
+          <!-- Notification Button -->
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications" class="relative inline-flex items-center justify-center w-9 h-9 rounded bg-surface-secondary text-on-surface-muted border border-border hover:text-on-surface hover:border-indigo/60 transition-colors duration-state-change shrink-0">
+            <i data-lucide="bell" class="w-4 h-4" aria-hidden="true"></i>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-indigo" aria-hidden="true"></span>
+          </button>
+
+          <!-- User Profile Menu -->
+          <button type="button" aria-label="User profile menu" class="inline-flex items-center gap-gutter-sm p-1 sm:pl-gutter-xs sm:pr-gutter-sm sm:py-gutter-xs rounded bg-surface-secondary border border-border hover:border-indigo/60 transition-colors duration-state-change shrink-0">
+            <span class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md">M</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-on-surface-muted hidden sm:inline" aria-hidden="true"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Page Content -->
+      <main class="flex-1 p-gutter-lg lg:p-gutter-2xl max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-2xl">
+        <!-- A. Welcome Section -->
+        <section class="bg-surface border border-border rounded-lg p-gutter-xl lg:p-gutter-2xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-gutter-xl">
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-primary-container text-on-primary-container border border-indigo/30">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span data-design-text-token="mono-md" class="font-mono text-mono-md">Active dataset: al-noor-mart-sales.csv</span>
+              </span>
+            </div>
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">Welcome to DataPilot AI</h1>
+            <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-muted max-w-prose">Your AI-Powered Data Analytics Assistant. Query revenue drivers, inspect dataset quality, and export executive reports.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-md shrink-0">
+            <a href="../ai-analyst/AIAnalyst.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-primary text-on-primary border border-indigo/40 hover:bg-indigo transition-colors duration-state-change">
+              <i data-lucide="sparkles" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Ask AI Analyst</span>
+            </a>
+            <a href="../data-workspace/DataWorkspace.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-surface-secondary text-on-surface border border-border hover:border-indigo/60 transition-colors duration-state-change">
+              <i data-lucide="database" class="w-4 h-4 text-on-surface-muted" aria-hidden="true"></i>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Manage Dataset</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- B. Four KPI Cards -->
+        <section aria-label="Workspace metrics" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-xl items-stretch">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-lg p-gutter-xl flex flex-col justify-between gap-gutter-md h-full">
+            <header class="flex items-center justify-between gap-gutter-md">
+              <div>
+                <h2 data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted">Dataset Rows</h2>
+                <p data-design-text-token="display-lg" class="font-display text-display-lg-mobile lg:text-display-lg text-on-surface tabular-nums mt-gutter-xs">24,780</p>
+              </div>
+              <div class="w-10 h-10 rounded bg-primary-container text-on-primary-container flex items-center justify-center border border-indigo/30 shrink-0">
+                <i data-lucide="rows-3" class="w-5 h-5" aria-hidden="true"></i>
+              </div>
+            </header>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Records indexed in active CSV</p>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-lg p-gutter-xl flex flex-col justify-between gap-gutter-md h-full">
+            <header class="flex items-center justify-between gap-gutter-md">
+              <div>
+                <h2 data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted">Schema Columns</h2>
+                <p data-design-text-token="display-lg" class="font-display text-display-lg-mobile lg:text-display-lg text-on-surface tabular-nums mt-gutter-xs">12</p>
+              </div>
+              <div class="w-10 h-10 rounded bg-secondary-container text-on-secondary-container flex items-center justify-center border border-secondary/30 shrink-0">
+                <i data-lucide="columns-3" class="w-5 h-5" aria-hidden="true"></i>
+              </div>
+            </header>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Typed dimensions &amp; metrics</p>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-lg p-gutter-xl flex flex-col justify-between gap-gutter-md h-full">
+            <header class="flex items-center justify-between gap-gutter-md">
+              <div>
+                <h2 data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted">Analyses Run</h2>
+                <p data-design-text-token="display-lg" class="font-display text-display-lg-mobile lg:text-display-lg text-on-surface tabular-nums mt-gutter-xs">8</p>
+              </div>
+              <div class="w-10 h-10 rounded bg-primary-container text-on-primary-container flex items-center justify-center border border-indigo/30 shrink-0">
+                <i data-lucide="sparkles" class="w-5 h-5" aria-hidden="true"></i>
+              </div>
+            </header>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Natural language queries completed</p>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-lg p-gutter-xl flex flex-col justify-between gap-gutter-md h-full">
+            <header class="flex items-center justify-between gap-gutter-md">
+              <div>
+                <h2 data-design-text-token="label-md" class="font-label text-label-md text-on-surface-muted">Charts Generated</h2>
+                <p data-design-text-token="display-lg" class="font-display text-display-lg-mobile lg:text-display-lg text-on-surface tabular-nums mt-gutter-xs">6</p>
+              </div>
+              <div class="w-10 h-10 rounded bg-secondary-container text-on-secondary-container flex items-center justify-center border border-secondary/30 shrink-0">
+                <i data-lucide="bar-chart-2" class="w-5 h-5" aria-hidden="true"></i>
+              </div>
+            </header>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Interactive visual panels saved</p>
+          </article>
+        </section>
+
+        <!-- D. Analytics Charts Row -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-stretch">
+          <!-- Monthly Sales Trend Line Chart -->
+          <article class="lg:col-span-7 bg-surface border border-border rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Monthly Sales Trend</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Sample revenue progression across Q1–Q4 (USD)</p>
+              </div>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-surface-secondary border border-border font-label text-label-sm text-on-surface-muted">
+                <span class="w-2 h-2 rounded-full bg-indigo"></span> Revenue
+              </span>
+            </header>
+            <div class="w-full overflow-x-auto">
+              <svg viewBox="0 0 600 220" class="w-full h-56" role="img" aria-label="Monthly sales trend line chart">
+                <!-- Horizontal grid lines -->
+                <g stroke="#273449" stroke-width="1">
+                  <line x1="52" y1="24" x2="580" y2="24"></line>
+                  <line x1="52" y1="68" x2="580" y2="68"></line>
+                  <line x1="52" y1="112" x2="580" y2="112"></line>
+                  <line x1="52" y1="156" x2="580" y2="156"></line>
+                  <line x1="52" y1="186" x2="580" y2="186"></line>
+                </g>
+                <!-- Y-axis labels -->
+                <g fill="#94A3B8" font-size="11" font-family="Inter, sans-serif" text-anchor="end">
+                  <text x="44" y="28">$160k</text>
+                  <text x="44" y="72">$120k</text>
+                  <text x="44" y="116">$80k</text>
+                  <text x="44" y="160">$40k</text>
+                  <text x="44" y="190">$0</text>
+                </g>
+                <!-- Area under curve -->
+                <path d="M 68 148 L 114 136 L 160 124 L 206 130 L 252 108 L 298 96 L 344 102 L 390 82 L 436 74 L 482 62 L 528 50 L 570 36 L 570 186 L 68 186 Z" fill="#6366F1" fill-opacity="0.12"></path>
+                <!-- Line -->
+                <path d="M 68 148 L 114 136 L 160 124 L 206 130 L 252 108 L 298 96 L 344 102 L 390 82 L 436 74 L 482 62 L 528 50 L 570 36" fill="none" stroke="#6366F1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                <!-- Data points -->
+                <g fill="#0B1120" stroke="#6366F1" stroke-width="2">
+                  <circle cx="68" cy="148" r="3.5"></circle>
+                  <circle cx="160" cy="124" r="3.5"></circle>
+                  <circle cx="252" cy="108" r="3.5"></circle>
+                  <circle cx="344" cy="102" r="3.5"></circle>
+                  <circle cx="436" cy="74" r="3.5"></circle>
+                  <circle cx="570" cy="36" r="4" fill="#6366F1"></circle>
+                </g>
+                <!-- X-axis labels -->
+                <g fill="#94A3B8" font-size="11" font-family="Inter, sans-serif" text-anchor="middle">
+                  <text x="68" y="206">Jan</text>
+                  <text x="160" y="206">Mar</text>
+                  <text x="252" y="206">May</text>
+                  <text x="344" y="206">Jul</text>
+                  <text x="436" y="206">Sep</text>
+                  <text x="528" y="206">Nov</text>
+                  <text x="570" y="206">Dec</text>
+                </g>
+              </svg>
+            </div>
+          </article>
+
+          <!-- Sales by Category Bar Chart -->
+          <article class="lg:col-span-5 bg-surface border border-border rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
+            <header class="flex items-center justify-between gap-gutter-md">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Sales by Category</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Top product categories (Sample Data)</p>
+              </div>
+              <a href="../visualizations/Visualizations.html" class="font-label text-label-md text-on-primary-container hover:underline">Explore</a>
+            </header>
+            <div class="w-full">
+              <svg viewBox="0 0 420 220" class="w-full h-56" role="img" aria-label="Sales by category bar chart">
+                <g stroke="#273449" stroke-width="1">
+                  <line x1="48" y1="24" x2="404" y2="24"></line>
+                  <line x1="48" y1="78" x2="404" y2="78"></line>
+                  <line x1="48" y1="132" x2="404" y2="132"></line>
+                  <line x1="48" y1="186" x2="404" y2="186"></line>
+                </g>
+                <g fill="#94A3B8" font-size="11" font-family="Inter, sans-serif" text-anchor="end">
+                  <text x="40" y="28">$350k</text>
+                  <text x="40" y="82">$230k</text>
+                  <text x="40" y="136">$115k</text>
+                  <text x="40" y="190">$0</text>
+                </g>
+                <rect x="68" y="34" width="44" height="152" rx="4" fill="#6366F1"></rect>
+                <rect x="148" y="76" width="44" height="110" rx="4" fill="#06B6D4"></rect>
+                <rect x="228" y="106" width="44" height="80" rx="4" fill="#6366F1" fill-opacity="0.75"></rect>
+                <rect x="308" y="134" width="44" height="52" rx="4" fill="#06B6D4" fill-opacity="0.75"></rect>
+                <g fill="#94A3B8" font-size="11" font-family="Inter, sans-serif" text-anchor="middle">
+                  <text x="90" y="206">Electronics</text>
+                  <text x="170" y="206">Accessories</text>
+                  <text x="250" y="206">Home</text>
+                  <text x="330" y="206">Office</text>
+                </g>
+              </svg>
+            </div>
+          </article>
+        </section>
+
+        <!-- C, E, F. Dataset Overview, Recent Activity, Quick Actions & Health -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-stretch">
+          <!-- Dataset Overview + Health -->
+          <article class="lg:col-span-4 bg-surface border border-border rounded-lg p-gutter-xl flex flex-col justify-between gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-md">
+              <header class="flex items-center justify-between gap-gutter-sm">
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Dataset Overview</h2>
+                <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container border border-success/30 font-label text-label-sm">Healthy</span>
+              </header>
+              <dl class="divide-y divide-border">
+                <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+                  <dt class="font-label text-label-md text-on-surface-muted">Active File</dt>
+                  <dd class="font-mono text-mono-md text-on-surface">al-noor-mart-sales.csv</dd>
+                </div>
+                <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+                  <dt class="font-label text-label-md text-on-surface-muted">Format</dt>
+                  <dd class="font-body text-body-md text-on-surface">CSV (UTF-8)</dd>
+                </div>
+                <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+                  <dt class="font-label text-label-md text-on-surface-muted">Uploaded</dt>
+                  <dd class="font-body text-body-md text-on-surface tabular-nums">Dec 19, 2026</dd>
+                </div>
+                <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+                  <dt class="font-label text-label-md text-on-surface-muted">Dimensions</dt>
+                  <dd class="font-body text-body-md text-on-surface tabular-nums">24,780 rows × 12 cols</dd>
+                </div>
+                <div class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+                  <dt class="font-label text-label-md text-on-surface-muted">AI Engine</dt>
+                  <dd class="font-body text-body-md text-on-success-container">Gemini Connected</dd>
+                </div>
+              </dl>
+            </div>
+          </article>
+
+          <!-- Recent Analysis Activity -->
+          <article class="lg:col-span-5 bg-surface border border-border rounded-lg p-gutter-xl flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Recent Analysis Activity</h2>
+              <a href="../analysis-history/AnalysisHistory.html" class="font-label text-label-md text-on-primary-container hover:underline">View all</a>
+            </header>
+            <ul class="divide-y divide-border">
+              <li class="py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <i data-lucide="sparkles" class="w-4 h-4 text-indigo shrink-0" aria-hidden="true"></i>
+                  <div class="min-w-0">
+                    <p class="font-body text-body-md text-on-surface truncate">Top 5 Products by Revenue</p>
+                    <p class="font-label text-label-sm text-on-surface-muted">al-noor-mart-sales.csv • 12m ago</p>
+                  </div>
+                </div>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0">Verified</span>
+              </li>
+              <li class="py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <i data-lucide="trending-up" class="w-4 h-4 text-secondary shrink-0" aria-hidden="true"></i>
+                  <div class="min-w-0">
+                    <p class="font-body text-body-md text-on-surface truncate">Monthly Sales Trend Breakdown</p>
+                    <p class="font-label text-label-sm text-on-surface-muted">al-noor-mart-sales.csv • 1h ago</p>
+                  </div>
+                </div>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0">Verified</span>
+              </li>
+              <li class="py-gutter-sm flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <i data-lucide="percent" class="w-4 h-4 text-indigo shrink-0" aria-hidden="true"></i>
+                  <div class="min-w-0">
+                    <p class="font-body text-body-md text-on-surface truncate">Profit Margin Analysis by Category</p>
+                    <p class="font-label text-label-sm text-on-surface-muted">q4-electronics.xlsx • Yesterday</p>
+                  </div>
+                </div>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0">Verified</span>
+              </li>
+            </ul>
+          </article>
+
+          <!-- Quick Actions -->
+          <article class="lg:col-span-3 bg-surface border border-border rounded-lg p-gutter-xl flex flex-col gap-gutter-md">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Quick Actions</h2>
+            <div class="flex flex-col gap-gutter-sm">
+              <a href="../data-workspace/DataWorkspace.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface-secondary border border-border rounded p-gutter-md flex items-center justify-between gap-gutter-sm hover:border-indigo/70 transition-colors duration-state-change">
+                <div class="flex items-center gap-gutter-md">
+                  <i data-lucide="upload-cloud" class="w-4 h-4 text-indigo" aria-hidden="true"></i>
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Upload Dataset</span>
+                </div>
+                <i data-lucide="arrow-right" class="w-4 h-4 text-on-surface-muted" aria-hidden="true"></i>
+              </a>
+              <a href="../ai-analyst/AIAnalyst.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface-secondary border border-border rounded p-gutter-md flex items-center justify-between gap-gutter-sm hover:border-indigo/70 transition-colors duration-state-change">
+                <div class="flex items-center gap-gutter-md">
+                  <i data-lucide="message-square-code" class="w-4 h-4 text-secondary" aria-hidden="true"></i>
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Open AI Analyst</span>
+                </div>
+                <i data-lucide="arrow-right" class="w-4 h-4 text-on-surface-muted" aria-hidden="true"></i>
+              </a>
+              <a href="../reports/Reports.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface-secondary border border-border rounded p-gutter-md flex items-center justify-between gap-gutter-sm hover:border-indigo/70 transition-colors duration-state-change">
+                <div class="flex items-center gap-gutter-md">
+                  <i data-lucide="file-down" class="w-4 h-4 text-indigo" aria-hidden="true"></i>
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">View Reports</span>
+                </div>
+                <i data-lucide="arrow-right" class="w-4 h-4 text-on-surface-muted" aria-hidden="true"></i>
+              </a>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+    });
+    function toggleMobileDrawer(open) {
+      const sidebar = document.getElementById('app-sidebar');
+      const backdrop = document.getElementById('mobile-backdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+    function toggleSidebarCollapse() {
+      const sidebar = document.getElementById('app-sidebar');
+      const labels = sidebar.querySelectorAll('.sidebar-label');
+      const collapsed = sidebar.classList.toggle('lg:w-20');
+      sidebar.classList.toggle('w-64', !collapsed);
+      labels.forEach(el => el.classList.toggle('lg:hidden', collapsed));
+    }
+  </script>
+
+
+</body></html>

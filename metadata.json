@@ -1,0 +1,6 @@
+{
+  "name": "DataPilot AI",
+  "description": "Conversational BI workspace for uploading CSV and Excel datasets, exploring interactive charts, running AI-powered data analysis, and exporting executive reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
