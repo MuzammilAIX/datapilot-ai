@@ -4,13 +4,13 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "start": "tsx server.ts",
+    "dev": "python3 backend/server.py --dev",
+    "start": "python3 backend/server.py",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run && python3 -m unittest discover -s backend/tests -v"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

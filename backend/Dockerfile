@@ -5,7 +5,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY py_analytics.py main.py ./
+COPY *.py ./
 
 ENV PORT=8010
 EXPOSE 8010

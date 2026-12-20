@@ -6,9 +6,8 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
-![Express](https://img.shields.io/badge/Express-4-1E293B?style=flat-square&logo=express&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11_%2B_FastAPI-3776AB?style=flat-square&logo=python&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Drizzle_ORM-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-SCRAM--SHA--256_%2F_psycopg-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Gemini](https://img.shields.io/badge/AI-Gemini_%26_OpenAI-4F46E5?style=flat-square&logo=googlegemini&logoColor=white)
 ![License](https://img.shields.io/badge/License-Private-64748B?style=flat-square)
 
@@ -43,7 +42,7 @@
 
 DataPilot AI is a full-stack business intelligence workspace built for analysts, operators, and business teams who work with spreadsheets but do not want to write SQL or Python scripts for every ad-hoc question. Users upload CSV, TSV, or Excel workbooks, inspect schema quality and distributions, and ask questions in plain English to receive structured answers paired with interactive charts.
 
-Instead of letting a language model guess numbers, DataPilot AI uses Gemini (or optional OpenAI models) to map each question to an allow-listed analytical plan and generate narrative commentary while deterministic **Python 3.11** code (`backend/py_analytics.py`, with a TypeScript fallback in `src/lib/analysisEngine.ts`) executes every aggregation and reconciles totals against real dataset columns. A standalone **FastAPI + Pandas** backend (`backend/main.py`) is also included for independent Python deployments. Teams can explore results visually, revisit past sessions in Analysis History, and export executive reports as vector PDF, Markdown, or JSON files.
+Instead of letting a language model guess numbers, DataPilot AI uses Gemini (or optional OpenAI models) to map each question to an allow-listed analytical plan and generate narrative commentary while deterministic **Python 3.11** code (`backend/analysis_engine.py`) executes every aggregation and reconciles totals against real dataset columns. All server APIs, authentication, PostgreSQL persistence, email verification, and AI orchestration run on Python (`backend/server.py`, plus a standalone **FastAPI + Pandas** entrypoint in `backend/main.py`). Teams can explore results visually, revisit past sessions in Analysis History, and export executive reports as vector PDF, Markdown, or JSON files.
 
 ---
 
@@ -126,8 +125,8 @@ DataPilot AI separates **planning and explanation** from **numerical execution**
 
 1. **Question and Dataset Context**: The browser sends the user's question, active dataset name, inferred column schema, and up to 2,000 dataset rows to `POST /api/analyze`.
 2. **Data Profiler**: The server validates the incoming rows and schema columns (up to 60 columns) and records a `Data Profiler` trace entry.
-3. **Planner**: The selected AI model (Gemini via `@google/genai` or OpenAI via the Chat Completions JSON API) maps the question to **one** allow-listed operation (`group_sum`, `group_avg`, `group_count`, `top_n`, `bottom_n`, `time_trend`, `margin_by_group`, `summary_totals`, `histogram`, or `scatter`) using exact column names—or returns `supported: false` if the question cannot be answered from the schema.
-4. **Deterministic Python Calculation**: `server.ts` invokes `backend/py_analytics.py` (`execute_analysis_plan` in Python 3.11 over stdin/stdout JSON, falling back to `executeAnalysisPlan` in `src/lib/analysisEngine.ts` if Python is unavailable). No LLM-generated code is ever evaluated, and summing ID-like columns (`id`, `*_id`, `code`, `zip`, etc.) is rejected.
+3. **Planner**: The selected AI model (Gemini via `backend/ai_client.py` or OpenAI via the Chat Completions JSON API) maps the question to **one** allow-listed operation (`group_sum`, `group_avg`, `group_count`, `top_n`, `bottom_n`, `time_trend`, `margin_by_group`, `summary_totals`, `histogram`, or `scatter`) using exact column names—or returns `supported: false` if the question cannot be answered from the schema.
+4. **Deterministic Python Calculation**: `backend/server.py` executes `execute_analysis_plan` in `backend/analysis_engine.py` (Python 3.11) over the validated dataset rows. No LLM-generated code is ever evaluated, and summing ID-like columns (`id`, `*_id`, `code`, `zip`, etc.) is rejected.
 5. **Chart Tool & Verifier**: The Python engine selects an appropriate chart type with a written rationale and runs `verify_analysis_result` to confirm every column exists, row counts reconcile, and totals match (`Verified`, `Partial`, or `Unsupported`).
 6. **Grounded Explanation**: A second AI call (`Narrator`) writes a concise summary and bullet insights strictly from the verified calculation JSON without altering any numeric values. If narration times out or fails, the deterministic summary remains intact.
 
@@ -150,15 +149,14 @@ flowchart TD
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
 | Frontend UI | React 19, TypeScript, Tailwind CSS 4 | Component architecture, type safety, and enterprise light/dark styling |
-| Build Tooling | Vite 8, `@vitejs/plugin-react`, `tsx` | Fast SPA bundling and TypeScript server execution |
+| Build Tooling | Vite 8, `@vitejs/plugin-react` | Fast SPA bundling and frontend dev server (proxied in dev by `backend/server.py`) |
 | Charts & Icons | Recharts 3, Lucide React | Interactive bar, line, donut, scatter, and histogram visualizations |
 | File & Export | PapaParse, SheetJS (`xlsx`), jsPDF | Client-side CSV/TSV/Excel parsing and vector PDF report generation |
-| Backend API | Express 4, `dotenv` | REST endpoints, static asset serving, rate limiting, and AI/Python orchestration |
-| Python Backend | Python 3.11, FastAPI, Pandas, Pydantic | Live deterministic analytics (`backend/py_analytics.py`) + standalone FastAPI service (`backend/main.py`) |
-| AI SDKs | `@google/genai`, `google-genai`, OpenAI REST API | Structured query planning, model verification, and narrative generation |
-| Database | PostgreSQL (`pg`), Drizzle ORM, Drizzle Kit | Persistent relational storage for users, datasets, history, reports, and preferences |
-| Auth & Email | Firebase SDK, `firebase-admin`, Nodemailer | Google Sign-In, ID token verification, custom credentials, and password reset emails |
-| Testing | Vitest 5, Python `unittest` | TypeScript unit/benchmark tests and Python analytical engine tests |
+| Python Backend | Python 3.11, `ThreadingHTTPServer`, FastAPI, Pandas, Pydantic | Integrated Python HTTP server (`backend/server.py`), deterministic analytics (`backend/analysis_engine.py`), and standalone FastAPI ASGI app (`backend/main.py`) |
+| AI Integration | `backend/ai_client.py`, `google-genai`, Gemini Interactions REST API, OpenAI REST API | Structured query planning, model verification, and narrative generation |
+| Database | PostgreSQL (`backend/pg_driver.py`, `psycopg`) | Pure-Python SCRAM-SHA-256 Extended Query Protocol driver (with optional `psycopg`) and parameterized queries in `backend/repository.py` |
+| Auth & Email | Firebase Web SDK, `backend/firebase_admin.py`, `backend/auth_crypto.py`, `backend/email_service.py` | Google Sign-In RS256 ID token verification, `hashlib.scrypt` passwords, HS256 sessions, and Python `smtplib` reset emails |
+| Testing | Python `unittest`, Vitest 5 | Backend Python analytical/auth/server suites (`backend/tests/`) and frontend unit tests |
 
 ---
 
@@ -168,21 +166,32 @@ flowchart TD
 .
 ├── .env.example                 # Template for required and optional environment variables
 ├── .gitignore                   # Excludes node_modules, dist, .env files, keys, and local DBs
-├── backend/                     # Python backend & deterministic analytics engine
+├── backend/                     # Python 3.11 backend server, auth, DB driver, and analytics engine
 │   ├── Dockerfile               # Python 3.11-slim container image for standalone FastAPI service
-│   ├── main.py                  # Standalone FastAPI + Pandas + Gemini/OpenAI server (port 8010)
-│   ├── py_analytics.py          # Zero-dependency Python 3.11 profiler & deterministic execution engine
-│   ├── requirements.txt         # Python dependencies for standalone FastAPI deployment
+│   ├── ai_client.py             # Gemini Interactions API & OpenAI REST client with bounded retries
+│   ├── analysis_engine.py       # Deterministic Python 3.11 profiler, executor, and verifier
+│   ├── auth_crypto.py           # hashlib.scrypt password hashing, HMAC reset tokens, and HS256 sessions
+│   ├── auth_middleware.py       # Bearer token verification (custom HS256 sessions + Firebase ID tokens)
+│   ├── db_schema.py             # PostgreSQL DDL definitions and schema bootstrap verification
+│   ├── email_service.py         # Python smtplib STARTTLS/TLS reset email delivery + dev preview fallback
+│   ├── firebase_admin.py        # Google x509 + OpenSSL RS256 Firebase ID token verification
+│   ├── main.py                  # Standalone FastAPI + Pandas + Gemini/OpenAI ASGI server (port 8010)
+│   ├── pg_driver.py             # Parameterized PostgreSQL v3 wire driver (Unix socket/TCP, SCRAM-SHA-256) & psycopg support
+│   ├── repository.py            # Parameterized SQL repository for users, resets, datasets, history, and reports
+│   ├── requirements.txt         # Python dependencies for standalone FastAPI/psycopg deployment
+│   ├── server.py                # Main Python 3.11 HTTP server (API routes + Vite dev proxy / dist static SPA)
 │   └── tests/
-│       └── test_py_analytics.py # Python unittest suite for py_analytics.py
-├── bun.lock                     # Locked dependency graph
+│       ├── test_analysis_engine.py      # Unit tests for deterministic Python analytics and profiling
+│       ├── test_auth_crypto.py          # Unit tests for scrypt hashing, HS256 tokens, and HMAC checks
+│       ├── test_evaluation_benchmark.py # 3-dataset, 18-question analytical benchmark suite
+│       └── test_server_helpers.py       # Unit tests for health payload, sanitizers, auth middleware, and email preview
+├── bun.lock                     # Locked frontend dependency graph
 ├── design/                      # Static HTML design reference mockups and prompt notes
 ├── firebase-applet-config.json  # Public Firebase Web client configuration (no private keys)
 ├── index.html                   # SPA HTML shell and metadata
 ├── metadata.json                # Application manifest and declared server-side Gemini capability
-├── package.json                 # Dependencies and npm scripts
-├── server.ts                    # Express server, Python IPC runner, AI routes, auth routes, and Vite middleware
-├── tsconfig.json                # TypeScript compiler configuration
+├── package.json                 # Frontend dependencies and dev/start/build/test scripts
+├── tsconfig.json                # TypeScript compiler configuration for the React SPA
 ├── vite.config.ts               # Vite React/Tailwind build configuration
 └── src/
     ├── App.tsx                  # Hash-route switcher and WorkspaceProvider wrapper
@@ -198,24 +207,13 @@ flowchart TD
     │   └── WorkspaceContext.tsx # Global workspace state, localStorage fallback, auth state, and API sync
     ├── data/
     │   └── seedData.ts          # Built-in sample datasets, initial history, and sample report records
-    ├── db/
-    │   ├── drizzle.config.ts    # Drizzle Kit PostgreSQL configuration
-    │   ├── index.ts             # PostgreSQL connection pool and Drizzle client
-    │   ├── repository.ts        # Parameterized database queries for users, resets, datasets, history, and reports
-    │   └── schema.ts            # PostgreSQL table definitions and Drizzle relations
     ├── lib/
-    │   ├── __tests__/           # Vitest unit and evaluation suites (analytics, auth, evaluation)
-    │   ├── analysisEngine.ts    # Allow-listed deterministic execution, chart builder, and verification logic
+    │   ├── __tests__/           # Frontend Vitest suites (dataEngine, PDF generation, upload normalization)
     │   ├── apiClient.ts         # Fetch helper attaching Firebase or in-memory Bearer session tokens
-    │   ├── authCrypto.ts        # scrypt password hashing, HMAC reset tokens, and signed Bearer sessions
     │   ├── dataEngine.ts        # CSV/TSV/XLSX parser, schema profiler, chart exports, and Markdown generator
-    │   ├── emailService.ts      # Nodemailer SMTP delivery with dev-only preview code fallback
-    │   ├── firebase-admin.ts    # Server-side Firebase Admin initialization for ID token verification
     │   ├── firebase.ts          # Client-side Firebase Auth initialization and Google Sign-In helper
     │   ├── geminiModels.ts      # Supported Gemini and OpenAI model catalog and resolver helpers
     │   └── pdfReportGenerator.ts# Vector PDF report builder using jsPDF
-    ├── middleware/
-    │   └── auth.ts              # Express requireAuth middleware (custom Bearer tokens + Firebase ID tokens)
     └── pages/
         ├── AIAnalystPage.tsx    # Conversational analyst workspace and agent execution trace UI
         ├── AnalysisHistoryPage.tsx # Searchable, filterable past analysis log
@@ -233,12 +231,11 @@ flowchart TD
 
 ## Prerequisites
 
-- **Node.js**: Version `22.x` recommended (`package.json` includes `@types/node` `^22.14.0`; verified on Node `v22.24.0`). No `"engines"` field is pinned in `package.json`.
-- **Python**: Version `3.11+` (`python3` standard library is invoked directly by `server.ts`; `pip` is only required when running the standalone FastAPI service in `backend/main.py`).
-- **npm**: `10.x` or compatible package manager.
+- **Python**: Version `3.11+` (`backend/server.py` runs directly on the Python 3.11 standard library; `pip` is only needed when running the optional FastAPI/Pandas entrypoint `backend/main.py`).
+- **Node.js & npm**: Node `22.x` recommended (`npm` `10.x`) for Vite frontend bundling and TypeScript checks.
 - **Gemini API key**: `GEMINI_API_KEY` from Google AI Studio (and/or an `OPENAI_API_KEY` if using OpenAI models).
 - **PostgreSQL database**: Required for account authentication and cross-device persistence (optional if running purely in guest/local mode).
-- **Firebase project**: Configured in `firebase-applet-config.json` for Google Sign-In and Firebase ID token verification.
+- **Firebase project**: Configured in `firebase-applet-config.json` for Google Sign-In and RS256 ID token verification.
 
 ---
 
@@ -251,7 +248,7 @@ flowchart TD
    cd <repository-folder>
    ```
 
-2. **Install dependencies**
+2. **Install frontend build dependencies**
 
    ```bash
    npm install
@@ -265,13 +262,13 @@ flowchart TD
 
    Edit `.env` to add your API keys and database credentials.
 
-4. **Push the PostgreSQL schema** (required for sign-in and database sync)
+4. **Initialize the PostgreSQL schema** (auto-bootstrapped on first DB call when `SQL_ADMIN_USER`/`SQL_ADMIN_PASSWORD` are set, or run manually):
 
    ```bash
-   npx drizzle-kit push --config=src/db/drizzle.config.ts
+   python3 -c "import sys; sys.path.insert(0, 'backend'); from db_schema import ensure_schema_initialized; ensure_schema_initialized()"
    ```
 
-5. **Start the development server** (Express API + Vite middleware on port 3000)
+5. **Start the development server** (Python backend on port 3000 + Vite frontend dev proxy)
 
    ```bash
    npm run dev
@@ -290,16 +287,16 @@ flowchart TD
 | `GEMINI_API_KEY` | Yes (for Gemini) | Server-side Google Gemini API key | `your-gemini-api-key` |
 | `OPENAI_API_KEY` | Optional | Server-side OpenAI key for GPT-4.1 / GPT-4o Mini models | `your-openai-api-key` |
 | `GEMINI_MODEL` | Optional | Default model ID fallback (defaults to `gemini-helium`) | `gemini-helium` |
-| `PORT` | Optional | HTTP port for Express server (defaults to `3000`) | `3000` |
+| `PORT` | Optional | HTTP port for the Python server (defaults to `3000`) | `3000` |
 | `APP_URL` | Optional | Hosted application URL added to the CORS allowlist | `https://your-app.run.app` |
 | `VITE_API_BASE_URL` | Optional | External backend base URL exposed to the browser (empty uses `/api`) | `http://127.0.0.1:8010` |
 | `ALLOWED_ORIGINS` | Optional | Comma-separated CORS allowlist for separate frontend origins | `https://app.example.com` |
-| `SQL_HOST` | Yes (for DB) | PostgreSQL host address read at runtime and by Drizzle Kit | `127.0.0.1` |
+| `SQL_HOST` | Yes (for DB) | PostgreSQL host address or Unix domain socket directory | `127.0.0.1` |
 | `SQL_USER` | Yes (for DB) | PostgreSQL runtime application username | `datapilot_app` |
 | `SQL_PASSWORD` | Yes (for DB) | PostgreSQL runtime application password | `your-db-password` |
 | `SQL_DB_NAME` | Yes (for DB) | PostgreSQL database name | `datapilot` |
-| `SQL_ADMIN_USER` | Yes (for Drizzle) | PostgreSQL admin username used by `src/db/drizzle.config.ts` | `postgres` |
-| `SQL_ADMIN_PASSWORD` | Yes (for Drizzle) | PostgreSQL admin password used by `src/db/drizzle.config.ts` | `your-admin-password` |
+| `SQL_ADMIN_USER` | Optional | PostgreSQL admin username used by `backend/db_schema.py` if tables do not yet exist | `postgres` |
+| `SQL_ADMIN_PASSWORD` | Optional | PostgreSQL admin password used by `backend/db_schema.py` if tables do not yet exist | `your-admin-password` |
 | `SESSION_SECRET` | Recommended | Secret used to sign custom session tokens and reset HMACs (falls back to an in-memory random key if unset) | `replace-with-random-32-byte-hex` |
 | `SMTP_HOST` | Optional | SMTP server hostname for password reset emails (required in production for email resets) | `smtp.example.com` |
 | `SMTP_PORT` | Optional | SMTP port (`465` uses TLS; defaults to `587`) | `587` |
@@ -313,7 +310,7 @@ flowchart TD
 
 ## Database
 
-DataPilot AI uses PostgreSQL via `pg` and Drizzle ORM (`src/db/schema.ts`).
+DataPilot AI uses PostgreSQL via `backend/pg_driver.py` (supporting `psycopg` when installed or pure-Python `SCRAM-SHA-256` Extended Query Protocol) and `backend/db_schema.py`.
 
 ### Schema Tables
 
@@ -328,29 +325,29 @@ DataPilot AI uses PostgreSQL via `pg` and Drizzle ORM (`src/db/schema.ts`).
 
 ### Applying Schema Changes
 
-Ensure `SQL_HOST`, `SQL_DB_NAME`, `SQL_ADMIN_USER`, and `SQL_ADMIN_PASSWORD` are set in `.env`, then push the schema with Drizzle Kit:
+Ensure `SQL_HOST`, `SQL_DB_NAME`, `SQL_USER`, and `SQL_PASSWORD` (plus `SQL_ADMIN_USER` / `SQL_ADMIN_PASSWORD` if tables need to be created) are set in `.env`, then run:
 
 ```bash
-npx drizzle-kit push --config=src/db/drizzle.config.ts
+python3 -c "import sys; sys.path.insert(0, 'backend'); from db_schema import ensure_schema_initialized; ensure_schema_initialized()"
 ```
 
-Note: `package.json` does not define a separate migration script; Drizzle Kit pushes directly from `src/db/schema.ts` with `out: './drizzle'` configured in `src/db/drizzle.config.ts`.
+`backend/db_schema.py` checks `information_schema.tables` first and runs `CREATE TABLE IF NOT EXISTS` statements automatically if any required table is missing.
 
 ---
 
 ## Authentication
 
-DataPilot AI supports three access modes implemented across `WorkspaceContext.tsx`, `server.ts`, `src/lib/firebase.ts`, and `src/middleware/auth.ts`:
+DataPilot AI supports three access modes implemented across `WorkspaceContext.tsx`, `src/lib/firebase.ts`, `backend/auth_middleware.py`, `backend/auth_crypto.py`, and `backend/firebase_admin.py`:
 
 1. **Guest Mode**: No account required. Users can explore the built-in sample datasets, upload local CSV/Excel files (up to 2,000 rows / 5 datasets stored in `localStorage`), run AI analyses, and export PDF/Markdown/JSON reports. History, reports, and theme preferences stay in browser `localStorage`.
-2. **Firebase Google Sign-In**: Users authenticate in the browser via `signInWithPopup` (`GoogleAuthProvider`). The client attaches the Firebase ID token as `Authorization: Bearer <token>`, which `requireAuth` verifies on the server using `firebase-admin` (`adminAuth.verifyIdToken`). Signing in syncs datasets, history, reports, and preferences to PostgreSQL.
-3. **Username / Email + Password & 2-Minute Password Reset**: Users can register (`#/signup`) with username, email, phone, and password (`scrypt` salted hash stored in PostgreSQL) and sign in (`#/signin`) using either username or email. The server issues an HMAC-signed Bearer token kept strictly in React/JS memory (never written to `localStorage` or `sessionStorage`). Forgot-password (`#/forgot-password`) issues a 6-digit verification code valid for 2 minutes via SMTP (or returns a `previewCode` in non-production environments when SMTP is unconfigured).
+2. **Firebase Google Sign-In**: Users authenticate in the browser via `signInWithPopup` (`GoogleAuthProvider`). The client attaches the Firebase ID token as `Authorization: Bearer <token>`, which `backend/firebase_admin.py` verifies on the Python server against Google's public x509 signing certificates (`RS256`). Signing in syncs datasets, history, reports, and preferences to PostgreSQL.
+3. **Username / Email + Password & 2-Minute Password Reset**: Users can register (`#/signup`) with username, email, phone, and password (`hashlib.scrypt` salted hash stored in PostgreSQL) and sign in (`#/signin`) using either username or email. The Python server issues an HMAC-signed Bearer token kept strictly in React/JS memory (never written to `localStorage` or `sessionStorage`). Forgot-password (`#/forgot-password`) issues a 6-digit verification code valid for 2 minutes via Python `smtplib` (or returns a `previewCode` in non-production environments when SMTP is unconfigured).
 
 ---
 
 ## API Reference
 
-All endpoints are defined in `server.ts`. Endpoints marked **Bearer Token** require `Authorization: Bearer <token>` (either a Firebase ID token or a signed DataPilot session token) and enforce per-user ownership in PostgreSQL.
+All endpoints are defined in `backend/server.py`. Endpoints marked **Bearer Token** require `Authorization: Bearer <token>` (either a Firebase ID token or a signed DataPilot session token) and enforce per-user ownership in PostgreSQL.
 
 | Method | Path | Auth Required | Description |
 | :--- | :--- | :--- | :--- |
@@ -383,23 +380,26 @@ All endpoints are defined in `server.ts`. Endpoints marked **Bearer Token** requ
 
 All verification commands are defined in `package.json`:
 
-- **TypeScript check** (checks client, server, database, and test files):
+- **TypeScript check** (checks the React frontend and Vitest suites):
 
   ```bash
   npm run lint
   ```
 
-- **Automated test suite** (runs Vitest across 3 files / 26 tests):
+- **Automated test suite** (runs both Vitest frontend tests and Python `unittest` backend suites):
 
   ```bash
   npm test
   ```
 
-  - `src/lib/__tests__/analytics.test.ts`: Tests filename sanitization, schema profiling, scatter/histogram builders, Markdown export, currency/ID detection, deterministic `executeAnalysisPlan` operations, reconciliation, and `jsPDF` report generation.
-  - `src/lib/__tests__/evaluation.test.ts`: Runs a 3-dataset, 18-question analytical benchmark (Retail Sales, Pakistan Stock Market, IPL Cricket Matches) plus upload header normalization checks.
-  - `src/lib/__tests__/auth.test.ts`: Tests `scrypt` password hashing/verification, signed Bearer session token verification/tamper rejection, 6-digit code generation, and timing-safe HMAC checks.
+  - `src/lib/__tests__/analytics.test.ts`: Tests filename sanitization, schema profiling, scatter/histogram builders, Markdown export, currency/ID detection, suggested prompts, and `jsPDF` report generation.
+  - `src/lib/__tests__/evaluation.test.ts`: Tests BOM, blank, and duplicate upload header normalization.
+  - `backend/tests/test_analysis_engine.py`: Tests Python profiling, deterministic operations, chart rationale, and safe refusals.
+  - `backend/tests/test_evaluation_benchmark.py`: Runs the 3-dataset, 18-question analytical benchmark (Retail Sales, Pakistan Stock Market, IPL Cricket Matches).
+  - `backend/tests/test_auth_crypto.py`: Tests `scrypt` password hashing/verification, HS256 session tokens, 6-digit OTP generation, and timing-safe HMAC checks.
+  - `backend/tests/test_server_helpers.py`: Tests health payload, sanitizers, Bearer auth middleware, and email preview mode.
 
-- **Python analytics tests** (runs stdlib `unittest` across 5 tests in `backend/tests/test_py_analytics.py`):
+- **Python backend tests only**:
 
   ```bash
   python3 -m unittest discover -s backend/tests -v
@@ -417,7 +417,7 @@ All verification commands are defined in `package.json`:
 
 ### Deploying on AI Studio / Cloud Run (Single Service)
 
-The Express server serves both `/api/*` endpoints and the built static SPA in `dist/` when `NODE_ENV=production`:
+The Python server (`backend/server.py`) serves both `/api/*` endpoints and the built static SPA in `dist/` when `NODE_ENV=production`:
 
 1. **Build the frontend bundle**:
 
@@ -463,7 +463,7 @@ The Express server serves both `/api/*` endpoints and the built static SPA in `d
   VITE_API_BASE_URL=http://127.0.0.1:8010 npm run build
   ```
 
-- On the Express or FastAPI server, set `ALLOWED_ORIGINS` (comma-separated) and `APP_URL` so browser requests pass the origin-checked CORS allowlist:
+- On the Python server (`backend/server.py` or `backend/main.py`), set `ALLOWED_ORIGINS` (comma-separated) and `APP_URL` so browser requests pass the origin-checked CORS allowlist:
 
   ```env
   APP_URL="https://app.example.com"
@@ -476,12 +476,12 @@ The Express server serves both `/api/*` endpoints and the built static SPA in `d
 
 The codebase implements the following application-level safeguards:
 
-- **Server-side AI keys**: `GEMINI_API_KEY` and `OPENAI_API_KEY` are read exclusively inside `server.ts` via `process.env`; no API keys are exposed to browser code or stored in `localStorage`.
-- **Upload validation and size limits**: Client-side parsing enforces a 50 MB upload cap, allowed file extensions (`.csv`, `.tsv`, `.xlsx`, `.xls`), binary null-byte and UTF-8 replacement-character checks, header sanitization, and filename sanitization (`sanitizeFilename`). Express enforces a 6 MB JSON payload limit and caps persisted/analyzed rows at 2,000 rows per request.
-- **Deterministic execution**: The LLM only selects an allow-listed operation name and column names; calculations run via pure Python (`backend/py_analytics.py`, with a TypeScript fallback in `src/lib/analysisEngine.ts`) without dynamic `eval`/`exec` execution.
-- **Parameterized database access**: All PostgreSQL queries use Drizzle ORM query builders in `src/db/repository.ts`.
+- **Server-side AI keys**: `GEMINI_API_KEY` and `OPENAI_API_KEY` are read exclusively inside Python (`backend/ai_client.py`) via `os.getenv`; no API keys are exposed to browser code or stored in `localStorage`.
+- **Upload validation and size limits**: Client-side parsing enforces a 50 MB upload cap, allowed file extensions (`.csv`, `.tsv`, `.xlsx`, `.xls`), binary null-byte and UTF-8 replacement-character checks, header sanitization, and filename sanitization (`sanitizeFilename`). `backend/server.py` enforces a 6 MB JSON payload limit and caps persisted/analyzed rows at 2,000 rows per request.
+- **Deterministic execution**: The LLM only selects an allow-listed operation name and column names; calculations run via pure Python (`backend/analysis_engine.py`) without dynamic `eval`/`exec` execution.
+- **Parameterized database access**: All PostgreSQL queries use Extended Query Protocol `$1, $2` parameter binding in `backend/pg_driver.py` and `backend/repository.py`.
 - **Origin-checked CORS**: CORS headers are emitted only for same-origin requests or origins listed in `APP_URL` / `ALLOWED_ORIGINS` (never wildcard `*`).
-- **Authentication and password security**: Protected routes require `requireAuth` (`firebase-admin` ID token verification or HMAC-SHA256 signed session tokens held in memory). Passwords use per-user 16-byte random salts with `crypto.scryptSync` and `crypto.timingSafeEqual`. Password reset codes expire in 2 minutes and lock after 5 failed attempts.
+- **Authentication and password security**: Protected routes enforce `authenticate_bearer_header` (Google x509 `RS256` Firebase ID token verification or HMAC-SHA256 signed session tokens held in memory). Passwords use per-user 16-byte random salts with `hashlib.scrypt` and `hmac.compare_digest`. Password reset codes expire in 2 minutes and lock after 5 failed attempts.
 - **Rate limiting**: AI and authentication endpoints use a sliding-window per-IP rate limiter (`25` requests per `60` seconds).
 
 ---
@@ -497,7 +497,7 @@ The codebase implements the following application-level safeguards:
 
 3. **Database connection failure (`503` on auth or workspace sync routes)**
    - Ensure `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, and `SQL_DB_NAME` are all set and PostgreSQL is reachable from the server.
-   - If tables do not exist yet, set `SQL_ADMIN_USER` and `SQL_ADMIN_PASSWORD` and run `npx drizzle-kit push --config=src/db/drizzle.config.ts`.
+   - If tables do not exist yet, set `SQL_ADMIN_USER` and `SQL_ADMIN_PASSWORD` so `backend/db_schema.py` can initialize them.
 
 4. **File upload rejected in Data Workspace**
    - Confirm the file is `.csv`, `.tsv`, `.xlsx`, or `.xls`, non-empty, and under 50 MB.
@@ -515,11 +515,11 @@ The codebase implements the following application-level safeguards:
 
 Items referenced in the codebase or schema that are not yet implemented:
 
-- **Object storage for large datasets**: `datasets.storagePath` exists in `src/db/schema.ts`, but uploads are currently capped at 2,000 rows stored in `rowsJson` / `localStorage`.
+- **Object storage for large datasets**: `datasets.storage_path` exists in `backend/db_schema.py`, but uploads are currently capped at 2,000 rows stored in `rows_json` / `localStorage`.
 - **Multi-sheet Excel selection**: `parseUploadedFile` currently reads only the first sheet (`workbook.SheetNames[0]`) of `.xlsx`/`.xls` workbooks.
-- **Auth & PostgreSQL persistence inside standalone FastAPI**: Account routes (`/api/auth/*`) and PostgreSQL persistence (`/api/datasets`, `/api/history`, `/api/reports`, `/api/preferences`) are currently implemented in `server.ts`; `backend/main.py` focuses on upload profiling, AI analysis, and report generation.
+- **Auth & PostgreSQL persistence inside standalone FastAPI**: `backend/server.py` implements all auth (`/api/auth/*`) and PostgreSQL persistence (`/api/datasets`, `/api/history`, `/api/reports`, `/api/preferences`) routes; `backend/main.py` focuses on upload profiling, AI analysis, and report generation.
 - **Streaming AI responses**: `/api/analyze` currently returns a single JSON response after all pipeline steps complete rather than streaming tokens/traces.
-- **Automated end-to-end browser tests**: Current test suites cover TypeScript unit/crypto/PDF/benchmark tests and Python `unittest` suites; browser E2E tests (e.g., Playwright) are not yet configured.
+- **Automated end-to-end browser tests**: Current test suites cover Python `unittest` backend/benchmark suites and Vitest frontend tests; browser E2E tests (e.g., Playwright) are not yet configured.
 
 ---
 

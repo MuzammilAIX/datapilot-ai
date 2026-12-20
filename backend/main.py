@@ -23,7 +23,7 @@ from google import genai
 from google.genai import types as genai_types
 from pydantic import BaseModel, Field
 
-from py_analytics import (
+from analysis_engine import (
     APPROVED_OPERATIONS,
     build_unsupported_result,
     execute_analysis_plan,

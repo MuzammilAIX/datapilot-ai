@@ -2,6 +2,9 @@ node_modules/
 build/
 dist/
 coverage/
+__pycache__/
+*.py[cod]
+.venv/
 .DS_Store
 *.log
 
